@@ -65,7 +65,7 @@ Responde: {"legible":true,"fecha":"YYYY-MM-DD o null","hora":"HH:MM o null","ras
 const b64 = (buf: ArrayBuffer) => { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
 
 Deno.serve(async (req: Request) => {
-  if (req.method !== 'POST') return json({ ok: true, servicio: 'con-lector' });
+  if (req.method !== 'POST') return json({ ok: true, servicio: 'con-lector', llave: !!Deno.env.get('ANTHROPIC_API_KEY') });
   if (!new URL(req.url).pathname.endsWith('/leer-comprobante')) return json({ ok: true, ignorado: true });
   if (!LLAVE || Date.now() - LLAVE_EN > 300000) {
     const { data } = await sb.from('con_config').select('valor').eq('clave', 'webhook_key').maybeSingle();
@@ -74,16 +74,23 @@ Deno.serve(async (req: Request) => {
   if (!LLAVE || req.headers.get('x-coe-key') !== LLAVE) return json({ ok: false, error: 'No autorizado' }, 401);
   const api = Deno.env.get('ANTHROPIC_API_KEY');
   if (!api) return json({ ok: false, error: 'Falta la llave del lector (ANTHROPIC_API_KEY) en Supabase.' });
-  const { tipo, url } = await req.json().catch(() => ({}));
+  const { tipo, url, ruta } = await req.json().catch(() => ({}));
   const instr = (INSTRUCCIONES_LECTURA as Record<string, string>)[tipo];
-  if (!instr || !url) return json({ ok: false, error: 'Faltan tipo o url' }, 400);
-  if (!/^https:\/\/ckjkdenwqicdjvodflba\.supabase\.co\//.test(String(url))) return json({ ok: false, error: 'Archivo no permitido' }, 400);
+  if (!instr || (!url && !ruta)) return json({ ok: false, error: 'Faltan tipo o archivo' }, 400);
+  if (url && !/^https:\/\/ckjkdenwqicdjvodflba\.supabase\.co\//.test(String(url))) return json({ ok: false, error: 'Archivo no permitido' }, 400);
   try {
-    const ar = await fetch(url, { signal: AbortSignal.timeout(20000) });
-    if (!ar.ok) throw new Error('No se pudo descargar el archivo (' + ar.status + ')');
-    const buf = await ar.arrayBuffer();
+    let buf: ArrayBuffer, mime: string;
+    if (ruta) {
+      // Relectura desde la base: el archivo se toma directo del bucket de evidencias
+      const { data, error } = await sb.storage.from('con-evidencias').download(String(ruta));
+      if (error || !data) throw new Error('No se pudo descargar el archivo');
+      buf = await data.arrayBuffer(); mime = data.type || (String(ruta).endsWith('.pdf') ? 'application/pdf' : 'image/jpeg');
+    } else {
+      const ar = await fetch(url, { signal: AbortSignal.timeout(20000) });
+      if (!ar.ok) throw new Error('No se pudo descargar el archivo (' + ar.status + ')');
+      buf = await ar.arrayBuffer(); mime = String(ar.headers.get('content-type') || '').split(';')[0];
+    }
     if (buf.byteLength > 15e6) throw new Error('Archivo demasiado grande');
-    const mime = String(ar.headers.get('content-type') || '').split(';')[0];
     const datos = b64(buf);
     const bloque = mime === 'application/pdf'
       ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: datos } }
@@ -97,7 +104,7 @@ Deno.serve(async (req: Request) => {
                 'responde {"legible":false,"motivo":"explicación corta en español"}.',
         messages: [{ role: 'user', content: [bloque, { type: 'text', text: instr }] }] }) });
     let r = await pedir(Deno.env.get('CAJA_MODELO') || 'claude-sonnet-5-5');
-    if (r.status === 404 || r.status === 400) r = await pedir('claude-sonnet-4-20250514');
+    if (r.status === 404) r = await pedir('claude-sonnet-4-20250514');
     const j = await r.json();
     if (!r.ok) throw new Error(j?.error?.message || ('Error ' + r.status));
     const texto = (j.content || []).filter((b: any) => b.type === 'text').map((b: any) => b.text).join('').trim()
