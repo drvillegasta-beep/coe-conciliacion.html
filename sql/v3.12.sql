@@ -1,0 +1,5 @@
+-- COE Conciliación · v3.12 · Fecha día/mes invertida
+-- En _con_procesar: si el lector invirtió día y mes (01/12 leído como 12 de enero) y la fecha invertida coincide con el corte
+-- (o queda más cerca, hasta 31 días), se usa la invertida y se guarda la leída en lectura.fecha_leida.
+-- Aplicada como migración con_v3_12_fecha_dia_mes (parche sobre pg_get_functiondef, marcador "fecha_invertida").
+-- El lector (supabase/functions/con-lector) también indica que las fechas son DÍA/MES/AÑO.
