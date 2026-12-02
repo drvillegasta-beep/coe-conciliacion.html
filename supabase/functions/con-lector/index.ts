@@ -101,7 +101,9 @@ Deno.serve(async (req: Request) => {
       body: JSON.stringify({ model: modelo, max_tokens: 600,
         system: 'Lees comprobantes de caja. Responde SOLO con un objeto JSON válido, sin texto adicional ni comillas de código. ' +
                 'Los montos son números sin signo de pesos ni comas. Si la imagen no se puede leer con seguridad, ' +
-                'responde {"legible":false,"motivo":"explicación corta en español"}.',
+                'responde {"legible":false,"motivo":"explicación corta en español"}. ' +
+                'Las fechas de estos documentos están en formato mexicano DÍA/MES/AÑO: 01/12/2026 es el 1 de diciembre de 2026 ' +
+                '(responde "2026-12-01"), nunca el 12 de enero.',
         messages: [{ role: 'user', content: [bloque, { type: 'text', text: instr }] }] }) });
     let r = await pedir(Deno.env.get('CAJA_MODELO') || 'claude-sonnet-5-5');
     if (r.status === 404) r = await pedir('claude-sonnet-4-20250514');
