@@ -398,7 +398,7 @@ const LECT={};
   const tel=s=>{const m=/(\d{10})/.exec(String(s||'').replace(/[\s-]/g,''));return m?m[1]:''};
   const forma=s=>/transf|spei/i.test(s)?'Transferencia':/efect/i.test(s)?'Efectivo':/tarj|cr[eé]d|d[eé]b|visa|master|amex/i.test(s)?'Tarjeta':(s||'').trim();
   const titulo=s=>String(s||'').toLowerCase().replace(/(^|\s)\S/g,c=>c.toUpperCase());
-  const tipoDe=(tipo,tipoLente)=>{const x=(tipoLente+' '+tipo).toUpperCase();if(/PROGRES|MULTIFOC/.test(x))return 'Progresivo';if(/BIFOC|FLAT/.test(x))return 'Bifocal';if(/CONTACTO/.test(x))return 'Lente de contacto';return 'Monofocal'};
+  const tipoDe=(tipo,tipoLente)=>{const x=(tipoLente+' '+tipo).toUpperCase();if(/PROGRES|MULTIFOC/.test(x))return 'Progresivo';if(/BIFOC|FLAT/.test(x))return 'Bifocal';if(/CONTACTO|BLANDO|R[IÍ]GIDO|GAS ?PERM|\bRGP\b|ESCLERAL/.test(x))return 'Lente de contacto';return 'Monofocal'};
 
   /* ---- ticket de venta (comprobante de pago) ---- */
   LECT.ticket=function(raw){
@@ -915,7 +915,7 @@ const DXS=['Miopía','Miopía alta','Hipermetropía','Astigmatismo miópico','As
 const DX_REF=['Catarata','Sospecha de glaucoma','Glaucoma','Retinopatía diabética','Degeneración macular','Queratocono','Pterigión'];
 const EX={q:'',sel:null,form:false,nuevo:false,prefill:{},regresar:false,dx:[],editar:null,hoja:null,leyendo:false};
 const avd=(ex,e)=>(ex&&ex.av&&ex.av[e])||{};
-const incompleto=ex=>!!ex&&!(avd(ex,'od').scl&&(avd(ex,'od').fl||avd(ex,'od').ccl));
+const incompleto=ex=>!!ex&&!(['od','oi'].some(e=>avd(ex,e).scl)&&['od','oi'].some(e=>avd(ex,e).fl||avd(ex,e).ccl||(ex.lc&&ex.lc[e]&&ex.lc[e].av)));
 function referir(ex){
   const d=(ex.dx||[]).filter(x=>DX_REF.some(r=>x.startsWith(r)));
   if(d.length) return 'Diagnóstico de '+d.join(', ').toLowerCase();
@@ -1083,10 +1083,11 @@ async function expSave(btn){
   if(!v('x-nom'))errs.push('Escriba el nombre del paciente.');
   if(!v('x-nac'))errs.push('Capture la fecha de nacimiento; con ella se calcula la edad.');
   if(!/^\d{10}$/.test(v('x-tel').replace(/\D/g,'')))errs.push('El WhatsApp debe tener 10 dígitos.');
+  const soloLC=document.getElementById('x-lcon').checked;
   ['od','oi'].forEach(e=>{const E=e.toUpperCase();
     if(!v(`x-${e}-scl`))errs.push(`Falta agudeza visual sin corrección de lejos ${E}.`);
-    if(!v(`x-${e}-esf`))errs.push(`Falta la esfera de la refracción final ${E}.`);
-    if(!v(`x-${e}-fl`))errs.push(`Falta la agudeza visual con la refracción final de lejos ${E}.`);
+    if(!soloLC&&!v(`x-${e}-esf`))errs.push(`Falta la esfera de la refracción final ${E}.`);
+    if(!soloLC&&!v(`x-${e}-fl`))errs.push(`Falta la agudeza visual con la refracción final de lejos ${E}.`);
     for(const pre of ['','c_']){const ej=v(`x-${e}-${pre}eje`);
       if(v(`x-${e}-${pre}cil`)&&!ej)errs.push(`Hay cilindro ${pre?'en la refracción completa':''} ${E} sin eje.`);
       if(ej&&(isNaN(+ej)||+ej<0||+ej>180))errs.push(`Eje ${E} fuera de rango (0 a 180).`)}});
@@ -1123,7 +1124,7 @@ const pedidoAngy=()=>vis().filter(t=>t.estado==='capturado'&&t.laboratorio==='Sr
 const fechaAngy=()=>HOY.toLocaleDateString('es-MX',{day:'2-digit',month:'2-digit',year:'numeric'}).replace(/\//g,'-');
 const tipoAngy=t=>({Monofocal:'MONOFOCAL',Bifocal:'BIFOCAL',Progresivo:'PROGRESIVAS'})[t.tipo]||String(t.tipo||'').toUpperCase();
 const tratAngy=t=>(/Panoramic|Alta Force|Blue Free|Thin/.test(t.tratamiento||'')?t.tratamiento:`${t.material||''} ${t.tratamiento||''}`).toUpperCase();
-function rxAngy(a){a=a||[];let s=a[0]||'0.00';if(a[1]) s+=` ${a[1]} X ${+a[2]||0}`;return s}
+function rxAngy(a){a=a||[];if(!a.length)return 'NO SE PIDE';let s=a[0]||'0.00';if(a[1]) s+=` ${a[1]} X ${+a[2]||0}`;return s}
 function tablaAngy(L){
   return `<div class="paper"><table><thead><tr><th colspan="5" class="ttl">PEDIDO ${fechaAngy()}</th></tr>
   <tr class="cols"><th>NOMBRE DEL<br>PACIENTE</th><th>TIPO DE MICA</th><th>TRATAMIENTO</th><th>GRADUACIÓN</th><th>ADICIÓN</th></tr></thead><tbody>
@@ -1206,14 +1207,15 @@ function resetNew(){NEW={step:1,
   hj:{file:null,leyendo:false,prog:0,origen:'',L:null,err:''},
   m:{venta:'',paciente:'',telefono:'',fecha_entrega:'',tipo:'Monofocal',material:'',total_lentes:'',total_productos:'',total:'',pago:'',forma:'Efectivo',folio:''},
   rx:{od:{esf:'',cil:'',eje:'',add:'',dnp:'',alt:''},oi:{esf:'',cil:'',eje:'',add:'',dnp:'',alt:''}},
-  paciente_id:'',lab:'',gar:false,ref:'',refOk:true,lcdias:null}}
+  paciente_id:'',lab:'',gar:false,ref:'',refOk:true,lcdias:null,ojos:'ambos',ojosAuto:''}}
 resetNew();
 const TIPOS=['Monofocal','Bifocal','Progresivo','Lente de contacto'];
 const TRATS=['Blanca','AR','Fotocromático','Fotocromático AR','Blue Free','Blue-ray','Polarizado','Panoramic Revolution 360','Panoramic Revolution 360 FOTO','Thin & Lite'];
 const tkPDF=()=>NEW.tk.origen==='pdf'&&NEW.tk.L&&NEW.tk.L.venta;
 const hjPDF=()=>NEW.hj.origen==='pdf'&&NEW.hj.L&&NEW.hj.L.od;
 /* datos finales del ticket (PDF bloqueado; foto/manual editables) */
-function T(){
+function T(){const r=T0();if(NEW.hj&&NEW.hj.L&&NEW.hj.L.tipo==='Lente de contacto')r.tipo='Lente de contacto';return r}
+function T0(){
   const L=tkPDF()?NEW.tk.L:null, m=NEW.m;
   if(L) return {venta:L.venta,paciente:L.paciente||'',telefono:L.telefono||'',fecha_entrega:L.fecha_entrega||'',fecha_venta:L.fecha_venta||iso(HOY),tipo:L.tipo,material:LECT.titulo(L.material||''),
     total_lentes:+L.total_lentes||0,total_productos:+L.total_productos||0,total:+L.total||0,pagado:+L.pagado||0,saldo:L.saldo,pagos:L.pagos||[],productos:L.productos||[],vendedor:L.vendedor||'',num_paciente:L.num_paciente||'',pdf:true};
@@ -1275,6 +1277,8 @@ function w1(){
 function pacienteDe(nombre,numEo){const n=String(nombre||'').trim().toLowerCase();return DB.pacientes.find(p=>(numEo&&p.num_eoptics===numEo)||p.nombre.trim().toLowerCase()===n)}
 function pacW(){const t=T();const p=pacienteDe(t.paciente,t.num_paciente);if(p&&!NEW.paciente_id)NEW.paciente_id=p.id;return NEW.paciente_id?DB.pacientes.find(x=>x.id===NEW.paciente_id):null}
 function lcExp(){const pp=pacW(),ex=pp&&pp.examenes.find(lcTiene);return ex||null}
+const ojosW=()=>NEW.ojos==='od'?['od']:NEW.ojos==='oi'?['oi']:['od','oi'];
+function ojosChips(){return `<div class="card"><h3>Ojos a pedir</h3><div class="chips">${[['ambos','Ambos ojos'],['od','Solo OD (derecho)'],['oi','Solo OI (izquierdo)']].map(([k,l])=>`<button class="chip" type="button" aria-pressed="${(NEW.ojos||'ambos')===k}" data-ojos="${k}">${l}</button>`).join('')}</div>${NEW.ojosAuto?`<p class="tiny" style="margin:0">${esc(NEW.ojosAuto)}</p>`:''}</div>`}
 const lcSinHoja=()=>esLC(T())&&!NEW.hj.file&&!!lcExp();
 function rxFinal(){
   if(lcSinHoja()){const L=lcExp().lc,o=e=>({esf:(L[e]||{}).esf||'',cil:(L[e]||{}).cil||'',eje:(L[e]||{}).eje||'',add:(L[e]||{}).add||'',dnp:(L[e]||{}).cb||'',alt:(L[e]||{}).dia||''});return {od:o('od'),oi:o('oi')}}
@@ -1290,6 +1294,7 @@ function w2(){
       <p class="tiny" style="margin:0">Venta de lentes de contacto: no se piden distancia nasopupilar, altura ni armazón.</p>
       ${ex?`<div class="tiny">${esc(pp.nombre)} · graduación del ${fmtY(ex.fecha)}</div>${lcTable(ex)}<div class="actions"><button class="btn sm" data-explc>Corregir en el expediente</button></div>`
         :`<div class="alert warn split"><span>${pp?esc(pp.nombre)+' no tiene graduación de lentes de contacto en su expediente.':esc(t.paciente)+' todavía no tiene expediente.'} Captúrela ahí; tiene calculadora desde la graduación de anteojos.</span><button class="btn sm primary" data-explc>${pp?'Capturar en el expediente':'Crear expediente'}</button></div>`}</div>
+      ${ex?ojosChips()+'<div id="w2-chk" class="form"></div>':''}
       <details class="card"><summary class="tiny">¿Hay hoja de laboratorio de eOptics? Súbala (opcional)</summary>${zona('hj-new','Subir hoja de laboratorio de eOptics','Opcional para lentes de contacto.')}</details>`;
     return html+`<div class="actions"><button class="btn primary big" id="wiz-next" data-wiz="3" ${ex?'':'disabled'}>Continuar</button><button class="btn" data-wiz="1">Atrás</button></div>`;
   }
@@ -1300,13 +1305,15 @@ function w2(){
     if(d.err) html=`<div class="card">${cambiar}<div class="alert bad">✕ ${esc(d.err)}</div></div>`;
     else{
       const L=d.L||{}, lock=hjPDF(), R=rxFinal();
-      const cel=(e,k)=>lock&&String(L[e][k]||'')!==''?`<span class="rx">${esc(L[e][k])}</span>`:`<input data-rx="${e}.${k}" value="${esc(R[e][k])}" aria-label="${e} ${k}" ${k==='eje'?'inputmode="numeric"':'inputmode="decimal"'}>`;
+      const pide=e=>ojosW().includes(e);
+      const cel=(e,k)=>!pide(e)?'<span class="tiny">No se pide</span>':lock&&String(L[e][k]||'')!==''?`<span class="rx">${esc(L[e][k])}</span>`:`<input data-rx="${e}.${k}" value="${esc(R[e][k])}" aria-label="${e} ${k}" ${k==='eje'?'inputmode="numeric"':'inputmode="decimal"'}>`;
       html=`<div class="card"><div class="split"><h3>Hoja de laboratorio${L.id_trabajo?' · trabajo '+esc(L.id_trabajo):''}</h3><span class="pill ${lock?'ok':'warn'}">${lock?'Leída del PDF':'Por verificar'}</span></div>${cambiar}
       ${L.venta&&L.venta!==t.venta?`<div class="alert bad">✕ La hoja es de la venta ${esc(L.venta)} y el ticket es de la venta ${esc(t.venta)}. Suba la hoja correcta.</div>`:''}
       <div class="lks">${lk('Tipo',L.tipo_lente||t.tipo)}${lk('Material',LECT.titulo(L.material||t.material))}${lc?'':lk('Armazón',L.armazon_desc?`${L.armazon_codigo} · ${L.armazon_desc}`:'—')+lk('DI total',L.di?L.di+' mm':'—')}</div>
-      <div class="tbl-wrap"><table class="rxedit"><thead><tr><th></th><th>Esfera</th><th>Cilindro</th><th>Eje</th><th>Adición</th>${lc?'':'<th>DNP</th><th>Altura</th>'}</tr></thead><tbody>
-      ${['od','oi'].map(e=>`<tr><td><b>${e==='od'?'OD':'OI'}</b></td>${(lc?['esf','cil','eje','add']:['esf','cil','eje','add','dnp','alt']).map(k=>`<td>${cel(e,k)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-      <div id="w2-chk" class="form"></div></div>`;
+      <div class="tbl-wrap"><table class="rxedit"><thead><tr><th></th><th>Esfera</th><th>Cilindro</th><th>Eje</th><th>Adición</th>${lc?'<th>Curva base</th><th>Diámetro</th>':'<th>DNP</th><th>Altura</th>'}</tr></thead><tbody>
+      ${['od','oi'].map(e=>`<tr style="${pide(e)?'':'opacity:.45'}"><td><b>${e==='od'?'OD':'OI'}</b></td>${['esf','cil','eje','add','dnp','alt'].map(k=>`<td>${cel(e,k)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+      ${lc?'<p class="tiny" style="margin:0">Lente de contacto: se piden curva base y diámetro; no distancia nasopupilar ni altura.</p>':''}
+      <div id="w2-chk" class="form"></div></div>${ojosChips()}`;
       const pp=pacW();
       html+=`<div class="card"><h3>Expediente del paciente</h3>${pp?`<div class="split"><div><b>${esc(pp.nombre)}</b><div class="tiny">${esc(pp.expediente)} · ${pp.nacimiento?edad(pp.nacimiento)+' años':'sin fecha de nacimiento'} · ${pp.examenes.length} graduación(es)</div></div><span class="pill ok">Se agrega la hoja a su expediente</span></div>`
         :`<p class="tiny" style="margin:0">${esc(t.paciente)} no tiene expediente. Se crea con la graduación de esta hoja; después se completan agudeza visual, capacidad visual y diagnósticos.</p><div class="fields"><div class="f"><label for="w2-nac">Fecha de nacimiento</label><input id="w2-nac" type="date" value="${esc(NEW.nac||'')}"></div></div>`}</div>`;
@@ -1315,13 +1322,17 @@ function w2(){
   return html+`<div class="actions"><button class="btn primary big" id="wiz-next" data-wiz="3" ${d.file&&!d.leyendo&&!d.err?'':'disabled'}>Continuar</button><button class="btn" data-wiz="1">Atrás</button></div>`;
 }
 function w2Check(){
-  const box=document.getElementById('w2-chk'); if(!box) return lcSinHoja();
+  const box=document.getElementById('w2-chk'); if(!box) return false;
   document.querySelectorAll('[data-rx]').forEach(el=>{const [e,k]=el.dataset.rx.split('.');NEW.rx[e][k]=el.value.trim()});
   if(document.getElementById('w2-nac')) NEW.nac=document.getElementById('w2-nac').value;
-  if(lcSinHoja()){const b=document.getElementById('wiz-next');if(b)b.disabled=false;return true}
-  const R=rxFinal(), t=T(), L=NEW.hj.L||{}, errs=[];
+  const R=rxFinal(), t=T(), L=NEW.hj.L||{}, errs=[], lc=esLC(t);
   const need=t.tipo==='Bifocal'||t.tipo==='Progresivo';
-  ['od','oi'].forEach(e=>{const E=e.toUpperCase();
+  ojosW().forEach(e=>{const E=e.toUpperCase();
+    if(lc){ if(R[e].esf==='') errs.push(`Falta la esfera ${E}.`);
+      if(R[e].cil&&!R[e].eje) errs.push(`Hay cilindro en ${E} sin eje.`);
+      if(!R[e].dnp) errs.push(`Falta la curva base ${E}.`);
+      if(!R[e].alt) errs.push(`Falta el diámetro ${E}.`);
+      return }
     if(R[e].esf==='') errs.push(`Falta la esfera ${E}.`);
     if(R[e].cil&&!R[e].eje) errs.push(`Hay cilindro en ${E} sin eje.`);
     if(R[e].eje&&(isNaN(+R[e].eje)||+R[e].eje<0||+R[e].eje>180)) errs.push(`Eje ${E} fuera de rango.`);
@@ -1329,7 +1340,8 @@ function w2Check(){
     if(need&&!R[e].alt) errs.push(`${t.tipo}: falta la altura ${E}.`);
     if(need&&!R[e].add) errs.push(`${t.tipo}: falta la adición ${E}.`);});
   if(L.venta&&L.venta!==t.venta) errs.push('La hoja no corresponde a la venta del ticket.');
-  box.innerHTML=errs.map(e=>`<div class="alert bad">✕ ${esc(e)}</div>`).join('')||'<div class="alert ok">✓ Graduación y medidas completas.</div>';
+  if(lcSinHoja()&&errs.length) errs.push('Corríjalo en el expediente (botón Corregir en el expediente).');
+  box.innerHTML=errs.map(e=>`<div class="alert bad">✕ ${esc(e)}</div>`).join('')||`<div class="alert ok">✓ ${lc?'Graduación, curva base y diámetro completos':'Graduación y medidas completas'}${ojosW().length===1?' · se pide solo '+ojosW()[0].toUpperCase():''}.</div>`;
   const b=document.getElementById('wiz-next'); if(b) b.disabled=!!errs.length;
   return !errs.length;
 }
@@ -1374,7 +1386,10 @@ async function leerDoc(cual,file){
     }
   } else {
     if(!comoHoja.od&&comoTicket.venta) d.err='Este archivo es el ticket de venta. Aquí va la hoja de laboratorio de eOptics (la que trae la graduación).';
-    else{ d.L=comoHoja; if(!hjPDF()&&comoHoja.od){NEW.rx={od:{...NEW.rx.od,...comoHoja.od},oi:{...NEW.rx.oi,...comoHoja.oi}}} }
+    else{ d.L=comoHoja; if(!hjPDF()&&comoHoja.od){NEW.rx={od:{...NEW.rx.od,...comoHoja.od},oi:{...NEW.rx.oi,...comoHoja.oi}}}
+      if(comoHoja.tipo==='Lente de contacto'){const vacio=x=>!x||(!parseD(x.esf)&&!x.cil&&!x.dnp&&!x.alt);
+        if(vacio(comoHoja.oi)&&!vacio(comoHoja.od)){NEW.ojos='od';NEW.ojosAuto='La hoja solo trae graduación del OD; se pide solo ese ojo. Cámbielo si hace falta.'}
+        else if(vacio(comoHoja.od)&&!vacio(comoHoja.oi)){NEW.ojos='oi';NEW.ojosAuto='La hoja solo trae graduación del OI; se pide solo ese ojo. Cámbielo si hace falta.'}} }
   }
   d.leyendo=false; render();
 }
@@ -1391,6 +1406,11 @@ async function wizSave(){
   try{
     let pid=NEW.paciente_id; const lcT=esLC(t), lcE=lcT?lcExp():null;
     if(!NEW.hj.file){ /* lentes de contacto con graduación del expediente: no se crea graduación nueva */ }
+    else if(lcT){ /* hoja de lente de contacto: va a la sección de lentes de contacto del expediente */
+      const lcx={marca:LECT.titulo(L.material||'')||t.material,reemplazo:'',dv:''};['od','oi'].forEach(e=>{lcx[e]=ojosW().includes(e)?{esf:R[e].esf,cil:R[e].cil,eje:R[e].eje,add:R[e].add,cb:R[e].dnp,dia:R[e].alt}:{}});
+      const p=pid&&DB.pacientes.find(x=>x.id===pid), ya=p&&p.examenes.find(lcTiene);
+      const igual=ya&&ojosW().every(e=>['esf','cil','cb','dia'].every(k=>String((ya.lc[e]||{})[k]||'')===String(lcx[e][k]||'')));
+      if(!igual&&!NEW.examenHecho){const r=await rpc('opt_expediente_guardar',{p_token:TOKEN,p_data:{paciente_id:pid||'',paciente:{nombre:LECT.titulo(t.paciente),nacimiento:NEW.nac||'',telefono:t.telefono,sede:ME.sede},examen:{optometrista:examen.optometrista,av:{},rx:{},rx_completa:{},dx:[],notas:examen.notas,archivo:hjPath,lc:lcx}}});pid=r.paciente_id;NEW.paciente_id=pid;NEW.examenHecho=true}}
     else if(!pid){const r=await rpc('opt_accion',{p_token:TOKEN,p_accion:'paciente_crear',p_data:{nombre:LECT.titulo(t.paciente),nacimiento:NEW.nac||null,telefono:t.telefono,sede:ME.sede,examen},p_pin:null});pid=r.id;NEW.paciente_id=pid;NEW.examenHecho=true}
     else{const p=DB.pacientes.find(x=>x.id===pid), ex=p&&p.examenes[0];
       const igual=ex&&['od','oi'].every(e=>[0,1,2,3].every(i=>String((ex.rx&&ex.rx[e]||[])[i]||'')===String(rx4(e)[i]||'')));
@@ -1398,9 +1418,8 @@ async function wizSave(){
     const arm=(t.productos||[]).find(p=>!/ESTUCHE|PA[ÑN]O|L[IÍ]QUIDO|SOLUCI/i.test(p.desc));
     const data={venta:t.venta,id_trabajo:L.id_trabajo||'',paciente_id:pid,paciente_nombre:LECT.titulo(t.paciente),telefono:t.telefono,sede:ME.sede,fecha_venta:t.fecha_venta,fecha_entrega:t.fecha_entrega||null,
       laboratorio:NEW.lab,tipo:t.tipo,material:t.material,tratamiento:t.material,
-      rx:lcT?{od:[...rx4('od'),lcE?(lcE.lc.od||{}).cb||'':'',lcE?(lcE.lc.od||{}).dia||'':''],oi:[...rx4('oi'),lcE?(lcE.lc.oi||{}).cb||'':'',lcE?(lcE.lc.oi||{}).dia||'':'']}
-        :{od:[...rx4('od'),R.od.dnp,R.od.alt],oi:[...rx4('oi'),R.oi.dnp,R.oi.alt]},
-      armazon:lcT?{lc_dias:NEW.lcdias||0,marca:lcE?lcE.lc.marca||'':'',reemplazo:lcE?lcE.lc.reemplazo||'':'',propio:false}
+      rx:Object.assign({od:ojosW().includes('od')?[...rx4('od'),R.od.dnp,R.od.alt]:[],oi:ojosW().includes('oi')?[...rx4('oi'),R.oi.dnp,R.oi.alt]:[]},ojosW().length===1?{ojos:ojosW()[0]}:{}),
+      armazon:lcT?{lc_dias:NEW.lcdias||0,marca:lcE?lcE.lc.marca||'':(LECT.titulo(L.material||'')||t.material||''),reemplazo:lcE?lcE.lc.reemplazo||'':'',propio:false}
         :{desc:L.armazon_desc||(arm?LECT.titulo(arm.desc):''),sku:L.armazon_codigo||'',marca:'',propio:!arm&&!L.armazon_codigo,di:L.di||''},
       precio:{armazon:arm?arm.importe:t.total_productos,mica:t.total_lentes},costo:{},total:t.total,productos:t.productos,
       referido:NEW.refOk?NEW.ref:'',garantia_firmada:NEW.gar,num_paciente:t.num_paciente,
@@ -1680,6 +1699,7 @@ document.getElementById('main').addEventListener('click',async e=>{
   if(C('[data-hjreset]')){NEW.hj={file:null,leyendo:false,prog:0,origen:'',L:null,err:''};render();return}
   if(el=C('[data-lab]')){NEW.lab=el.dataset.lab;wizCheck();render();return}
   if(C('[data-wsave]')){wizCheck();if(NEW.gar&&NEW.refOk)wizSave();return}
+  if(el=C('[data-ojos]')){NEW.ojos=el.dataset.ojos;NEW.ojosAuto='';render();return}
   if(C('[data-explc]')){const t=T(),pp=pacW(),ex=pp&&pp.examenes[0];EX.regresar=true;EX.dxInit=null;EX.hoja=null;VIEW='expediente';
     if(pp){EX.nuevo=false;EX.sel=pp.id;EX.form=true;EX.editar=ex?ex.id:null}else{EX.nuevo=true;EX.sel=null;EX.form=false;EX.editar=null;EX.prefill={nombre:LECT.titulo(t.paciente),telefono:t.telefono}}
     render();EX.lcOn=true;render();window.scrollTo(0,0);return}
