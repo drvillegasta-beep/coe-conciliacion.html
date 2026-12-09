@@ -1082,7 +1082,7 @@ async function expSave(btn){
   const ex=EX.editar&&p?p.examenes.find(x=>x.id===EX.editar):null;
   if(!v('x-nom'))errs.push('Escriba el nombre del paciente.');
   if(!v('x-nac'))errs.push('Capture la fecha de nacimiento; con ella se calcula la edad.');
-  if(!/^\d{10}$/.test(v('x-tel').replace(/\D/g,'')))errs.push('El WhatsApp debe tener 10 dígitos.');
+  const telx=v('x-tel').replace(/\D/g,''); if(!/^\d{10}$/.test(telx))errs.push(telx?'El WhatsApp debe tener 10 dígitos.':'Falta el WhatsApp del paciente.');
   const soloLC=document.getElementById('x-lcon').checked;
   ['od','oi'].forEach(e=>{const E=e.toUpperCase();
     if(!v(`x-${e}-scl`))errs.push(`Falta agudeza visual sin corrección de lejos ${E}.`);
@@ -1099,7 +1099,11 @@ async function expSave(btn){
     ['od','oi'].forEach(e=>{const ej=v(`x-${e}-lc_eje`);if(v(`x-${e}-lc_cil`)&&!ej)errs.push(`Lente de contacto ${e.toUpperCase()}: hay cilindro sin eje.`);if(ej&&(isNaN(+ej)||+ej<0||+ej>180))errs.push(`Lente de contacto ${e.toUpperCase()}: eje fuera de rango.`)})}
   if(!EX.dx.length)errs.push('Marque al menos un diagnóstico.');
   const box=document.getElementById('x-err');
-  if(errs.length){box.innerHTML=errs.map(x=>`<div class="alert bad">✕ ${esc(x)}</div>`).join('');box.scrollIntoView({block:'center'});return}
+  const duro=x=>/nombre del paciente|fuera de rango|debe tener 10|corresponde a la venta/.test(x);
+  const na=document.getElementById('x-na'); EX.na=!!(na&&na.checked);
+  const bloquean=errs.filter(x=>duro(x)||!EX.na);
+  if(bloquean.length){box.innerHTML=errs.map(x=>`<div class="alert ${duro(x)||!EX.na?'bad':'warn'}">${duro(x)||!EX.na?'✕':'–'} ${esc(x)}</div>`).join('')
+    +(errs.some(x=>!duro(x))?`<label class="switch alert warn" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="x-na" ${EX.na?'checked':''}> <span><b>No aplica</b> · no tenemos estos datos; guardar sin ellos y completarlos después.</span></label>`:'');box.scrollIntoView({block:'center'});return}
   btn.disabled=true; btn.textContent='Guardando…';
   let archivo=null; const fl=document.getElementById('x-file').files[0]||(EX.hoja&&EX.hoja.file);
   if(fl){try{archivo=await subirArchivo(fl)}catch(e){toast('No se pudo subir el respaldo: '+cleanErr(e),true);btn.disabled=false;btn.textContent='Guardar en expediente';return}}
@@ -1207,7 +1211,7 @@ function resetNew(){NEW={step:1,
   hj:{file:null,leyendo:false,prog:0,origen:'',L:null,err:''},
   m:{venta:'',paciente:'',telefono:'',fecha_entrega:'',tipo:'Monofocal',material:'',total_lentes:'',total_productos:'',total:'',pago:'',forma:'Efectivo',folio:''},
   rx:{od:{esf:'',cil:'',eje:'',add:'',dnp:'',alt:''},oi:{esf:'',cil:'',eje:'',add:'',dnp:'',alt:''}},
-  paciente_id:'',lab:'',gar:false,ref:'',refOk:true,lcdias:null,ojos:'ambos',ojosAuto:''}}
+  paciente_id:'',lab:'',gar:false,ref:'',refOk:true,lcdias:null,ojos:'ambos',ojosAuto:'',noAplica:false,omitidos:[]}}
 resetNew();
 const TIPOS=['Monofocal','Bifocal','Progresivo','Lente de contacto'];
 const TRATS=['Blanca','AR','Fotocromático','Fotocromático AR','Blue Free','Blue-ray','Polarizado','Panoramic Revolution 360','Panoramic Revolution 360 FOTO','Thin & Lite'];
@@ -1323,6 +1327,7 @@ function w2(){
 }
 function w2Check(){
   const box=document.getElementById('w2-chk'); if(!box) return false;
+  const naw=document.getElementById('w2-na'); if(naw) NEW.noAplica=naw.checked;
   document.querySelectorAll('[data-rx]').forEach(el=>{const [e,k]=el.dataset.rx.split('.');NEW.rx[e][k]=el.value.trim()});
   if(document.getElementById('w2-nac')) NEW.nac=document.getElementById('w2-nac').value;
   const R=rxFinal(), t=T(), L=NEW.hj.L||{}, errs=[], lc=esLC(t);
@@ -1340,10 +1345,15 @@ function w2Check(){
     if(need&&!R[e].alt) errs.push(`${t.tipo}: falta la altura ${E}.`);
     if(need&&!R[e].add) errs.push(`${t.tipo}: falta la adición ${E}.`);});
   if(L.venta&&L.venta!==t.venta) errs.push('La hoja no corresponde a la venta del ticket.');
-  if(lcSinHoja()&&errs.length) errs.push('Corríjalo en el expediente (botón Corregir en el expediente).');
-  box.innerHTML=errs.map(e=>`<div class="alert bad">✕ ${esc(e)}</div>`).join('')||`<div class="alert ok">✓ ${lc?'Graduación, curva base y diámetro completos':'Graduación y medidas completas'}${ojosW().length===1?' · se pide solo '+ojosW()[0].toUpperCase():''}.</div>`;
-  const b=document.getElementById('wiz-next'); if(b) b.disabled=!!errs.length;
-  return !errs.length;
+  const duro=x=>/fuera de rango|corresponde a la venta/.test(x);
+  const omit=errs.filter(x=>!duro(x)), bloq=errs.filter(x=>duro(x)||!NEW.noAplica);
+  NEW.omitidos=NEW.noAplica?omit:[];
+  const okTxt=`${lc?'Graduación, curva base y diámetro completos':'Graduación y medidas completas'}${ojosW().length===1?' · se pide solo '+ojosW()[0].toUpperCase():''}.`;
+  box.innerHTML=(errs.length?errs.map(e=>`<div class="alert ${duro(e)||!NEW.noAplica?'bad':'warn'}">${duro(e)||!NEW.noAplica?'✕':'–'} ${esc(e)}</div>`).join(''):`<div class="alert ok">✓ ${okTxt}</div>`)
+    +(omit.length?`<label class="switch alert warn" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="w2-na" ${NEW.noAplica?'checked':''}> <span><b>No aplica</b> · no tenemos estos datos; continuar y generar el pedido sin ellos.</span></label>`:'')
+    +(lcSinHoja()&&bloq.length?'<div class="tiny">O corríjalo en el expediente (botón Corregir en el expediente).</div>':'');
+  const b=document.getElementById('wiz-next'); if(b) b.disabled=!!bloq.length;
+  return !bloq.length;
 }
 function w3(){
   const t=T(), sugMat=/Policarbonato|1\.67|1\.74|FOTO|Fotocrom|Trivex/i.test(t.material)||/contacto/i.test(t.tipo)?'Health Vision':'Sra. Angy';
@@ -1418,7 +1428,7 @@ async function wizSave(){
     const arm=(t.productos||[]).find(p=>!/ESTUCHE|PA[ÑN]O|L[IÍ]QUIDO|SOLUCI/i.test(p.desc));
     const data={venta:t.venta,id_trabajo:L.id_trabajo||'',paciente_id:pid,paciente_nombre:LECT.titulo(t.paciente),telefono:t.telefono,sede:ME.sede,fecha_venta:t.fecha_venta,fecha_entrega:t.fecha_entrega||null,
       laboratorio:NEW.lab,tipo:t.tipo,material:t.material,tratamiento:t.material,
-      rx:Object.assign({od:ojosW().includes('od')?[...rx4('od'),R.od.dnp,R.od.alt]:[],oi:ojosW().includes('oi')?[...rx4('oi'),R.oi.dnp,R.oi.alt]:[]},ojosW().length===1?{ojos:ojosW()[0]}:{}),
+      rx:Object.assign({od:ojosW().includes('od')?[...rx4('od'),R.od.dnp,R.od.alt]:[],oi:ojosW().includes('oi')?[...rx4('oi'),R.oi.dnp,R.oi.alt]:[]},ojosW().length===1?{ojos:ojosW()[0]}:{},NEW.omitidos&&NEW.omitidos.length?{no_aplica:NEW.omitidos}:{}),
       armazon:lcT?{lc_dias:NEW.lcdias||0,marca:lcE?lcE.lc.marca||'':(LECT.titulo(L.material||'')||t.material||''),reemplazo:lcE?lcE.lc.reemplazo||'':'',propio:false}
         :{desc:L.armazon_desc||(arm?LECT.titulo(arm.desc):''),sku:L.armazon_codigo||'',marca:'',propio:!arm&&!L.armazon_codigo,di:L.di||''},
       precio:{armazon:arm?arm.importe:t.total_productos,mica:t.total_lentes},costo:{},total:t.total,productos:t.productos,
@@ -1601,7 +1611,7 @@ function drawSheet(){
    ${action}
    <div class="card"><h3>Avance</h3><ol class="timeline">${PASOS.map((p,i)=>{const d=ev(t,p[2]);const cls=t.estado==='garantia'?(d?'done':''):(i<idx||t.estado==='entregado'?'done':i===idx?'cur':'');return `<li class="${cls}"><span class="tdot"></span><span>${p[1]}</span><span class="when">${d?fmt(d):(p[0]==='recibido'&&t.llega?'esperado '+fmt(t.llega):'')}</span></li>`}).join('')}</ol></div>
    <div class="card"><div class="split"><h3>Graduación y medidas</h3>${t.respaldo?'<span class="pill ok">Del expediente</span>':'<span class="pill warn">Sin respaldo</span>'}</div>
-   <div class="tbl-wrap"><table><thead><tr><th></th><th>Esf</th><th>Cil</th><th>Eje</th><th>Add</th>${esLC(t)?'<th>CB</th><th>Diám</th>':'<th>DIP</th><th>Alt</th>'}</tr></thead><tbody>${rxRow('od')}${rxRow('oi')}</tbody></table></div></div>
+   <div class="tbl-wrap"><table><thead><tr><th></th><th>Esf</th><th>Cil</th><th>Eje</th><th>Add</th>${esLC(t)?'<th>CB</th><th>Diám</th>':'<th>DIP</th><th>Alt</th>'}</tr></thead><tbody>${rxRow('od')}${rxRow('oi')}</tbody></table>${t.rx&&t.rx.no_aplica&&t.rx.no_aplica.length?`<div class="tiny" style="color:var(--warn,#a15c00)">No aplica (sin dato al capturar): ${esc(t.rx.no_aplica.join(' '))}</div>`:''}</div></div>
    <div class="card"><div class="split"><h3>Documentos de eOptics</h3>${t.fecha_entrega?`<span class="pill ${prometidaVencida(t)?'bad':'mute'}">Entrega prometida ${fmt(t.fecha_entrega)}</span>`:''}</div>
     <div class="docs">
      <div class="doc">${ico('ticket')}<div><b>Ticket de venta</b><div class="tiny">${t.pagos.length} pago${t.pagos.length===1?'':'s'} · ${money(pagado(t))} de ${money(total(t))}</div></div><div class="actions">${t.ticket_archivo?`<button class="btn sm" data-ver="${esc(t.ticket_archivo)}">${ico('eye','sm')}Ver</button>`:''}${puede?`<button class="btn sm" data-pagar>${ico('upload','sm')}Ticket actualizado</button>`:''}</div></div>
