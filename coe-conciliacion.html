@@ -214,6 +214,58 @@ table.desglose td:last-child{text-align:right;font-variant-numeric:tabular-nums}
 #toast.mal{background:var(--bad)}
 .cargando{opacity:.6;pointer-events:none}
 @media (prefers-reduced-motion:no-preference){.visor .total{transition:color .2s}}
+
+/* ===== v3.14 · Tableros ===== */
+.tb-tit{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-top:22px}
+.tb-tit h2{margin:0;white-space:nowrap}
+.leyenda{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:6px 0 2px}
+.leyenda i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+.semana{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-top:10px}
+.dia{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px 4px;text-align:center;min-height:86px}
+.dia.hoy{border-color:var(--iris);box-shadow:0 0 0 2px var(--iris-soft)}
+.dia .dn{font-size:11px;color:var(--muted);font-weight:700;text-transform:capitalize}
+.dia .dd{font-size:17px;font-weight:800;line-height:1.1;margin-bottom:4px}
+.tile{display:block;width:100%;border:0;border-radius:8px;font:inherit;font-size:11px;font-weight:800;padding:6px 0;margin-top:4px;cursor:pointer;color:#fff}
+.tile.ok{background:var(--ok)} .tile.warn{background:#C98A1B} .tile.bad{background:var(--bad)} .tile.open{background:var(--iris)} .tile.idle{background:var(--line);color:var(--muted);cursor:default}
+.tile.sobre,.tfila.sobre,.soltar.sobre{outline:3px dashed var(--iris);outline-offset:2px}
+.soltar{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;border:2.5px dashed var(--iris);border-radius:16px;
+  background:var(--iris-soft);color:var(--iris);padding:22px 14px;margin-top:14px;cursor:pointer;font-weight:700}
+.soltar small{font-weight:500;color:var(--muted)}
+.soltar.apagado{border-color:var(--line);background:var(--paper);color:var(--muted);cursor:default}
+.tfila{display:flex;gap:12px;align-items:center;background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--line);border-radius:12px;padding:12px;margin-top:10px}
+.tfila.bad{border-left-color:var(--bad)} .tfila.warn{border-left-color:#C98A1B} .tfila.open{border-left-color:var(--iris)}
+.tfila .tx{flex:1;min-width:0} .tfila .tx b{display:block} .tfila .tx span{font-size:13px;color:var(--muted)}
+.pasos{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
+.paso{font-size:11px;font-weight:700;padding:3px 7px;border-radius:999px;background:var(--paper);color:var(--muted)}
+.paso.si{background:var(--ok-soft);color:var(--ok)} .paso.no{background:var(--bad-soft);color:var(--bad)}
+.kgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+@media (min-width:700px){.kgrid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.kbox{border-radius:14px;padding:14px;background:var(--panel);border:1px solid var(--line)}
+.kbox b{display:block;font-size:34px;line-height:1.05;font-variant-numeric:tabular-nums}
+.kbox span{font-size:13px;color:var(--muted);font-weight:600}
+.kbox.ok{background:var(--ok-soft);border-color:#BFE0CB} .kbox.ok b{color:var(--ok)}
+.kbox.bad{background:var(--bad-soft);border-color:#F2C6C0} .kbox.bad b{color:var(--bad)}
+.kbox.warn{background:var(--warn-soft);border-color:#EBD3A8} .kbox.warn b{color:var(--warn)}
+.grafica{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:12px}
+.grafica svg{display:block;width:100%;height:auto}
+.grafica text{font:11px system-ui,-apple-system,sans-serif;fill:var(--muted)}
+.resolver{display:flex;gap:10px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--line)}
+.resolver:first-child{border-top:0}
+.resolver .tx{flex:1;min-width:0} .resolver .sug{font-size:13px;color:var(--iris);font-weight:600;margin-top:4px}
+.resolver .bts{display:flex;flex-direction:column;gap:6px}
+.sugs li{margin:8px 0} .sugs .pr{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;margin-right:6px}
+.pr.alta{color:var(--bad)} .pr.media{color:var(--warn)} .pr.baja{color:var(--ok)}
+.hoja-mes .enc{display:flex;align-items:center;gap:14px;border-bottom:2px solid var(--iris);padding-bottom:10px;margin-bottom:10px}
+.hoja-mes .enc img{width:150px}
+.tabla-mini{width:100%;border-collapse:collapse;font-size:13px}
+.tabla-mini th,.tabla-mini td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right}
+.tabla-mini th:first-child,.tabla-mini td:first-child{text-align:left}
+@media print{
+  body{background:#fff} #cab,.tabs,.no-print,#toast{display:none!important}
+  #app{padding:0;max-width:none} .hoja-mes{font-size:11px} .hoja-mes .kbox b{font-size:22px}
+  .grafica,.kbox,.bloque{break-inside:avoid;box-shadow:none}
+  @page{size:letter;margin:12mm}
+}
 </style>
 </head>
 <body>
@@ -230,7 +282,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 </script>
 <script>
 // ===================== Configuración =====================
-const VERSION = 'v3.10 · 20 nov 2026';
+const VERSION = 'v3.14 · 16 dic 2026';
 const SUPABASE_URL  = 'https://ckjkdenwqicdjvodflba.supabase.co';
 const SUPABASE_ANON = 'sb_publishable_6kfSTYsmi2KxAeX0AMwymQ_dWPTAxYz';
 const BUCKET = 'con-evidencias';
@@ -684,10 +736,251 @@ function vistaInicio(){
     ${dia.map(d => `<div class="caja" style="border-style:${d.estado&&d.estado!=='abierto'?'solid':'dashed'}">
         <div class="ic ${d.estado&&d.estado!=='abierto'?'okc':''}">${ICO.dep}</div>
         <div class="info"><div class="nombre">Cierre del día</div><div class="estado">${d.estado==='cuadrado'?'Firmado · coincide':d.estado==='diferencia'?'Firmado con diferencia':'Al terminar el último turno, sube el corte final del depositador'}</div></div>
-        ${d.estado&&d.estado!=='abierto' ? '<span class="chip cuadrado">Listo</span>' : `<button class="btn chico sec" data-dia="${d.sucursal_id}">Hacer</button>`}</div>`).join('')}`;
+        ${d.estado&&d.estado!=='abierto' ? '<span class="chip cuadrado">Listo</span>' : `<button class="btn chico sec" data-dia="${d.sucursal_id}">Hacer</button>`}</div>`).join('')}
+    <div id="miTablero"></div>`;
   app.querySelectorAll('[data-abrir]').forEach(b => b.onclick = () => vistaAbrir(cajas.find(c=>c.id===b.dataset.abrir)));
   app.querySelectorAll('[data-seguir]').forEach(b => b.onclick = () => vistaTurno(b.dataset.seguir));
   app.querySelectorAll('[data-dia]').forEach(b => b.onclick = () => vistaDia(b.dataset.dia));
+  pintarMiTablero();
+}
+
+
+// ===================== v3.14 · Tablero de la cajera =====================
+const DIAS_CORTO = ['dom','lun','mar','mié','jue','vie','sáb'];
+const fechaLocal = iso => { const [y,m,d] = String(iso).slice(0,10).split('-').map(Number); return new Date(y, m-1, d); };
+const sumarDias = (iso, n) => { const d = fechaLocal(iso); d.setDate(d.getDate()+n);
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
+// Color y texto de un turno para la cajera
+function semaforo(t){
+  if(t.estado==='abierto') return {c:'open', txt:'Abierto'};
+  if(t.estado==='sin_cierre') return {c:'bad', txt:'Sin cierre'};
+  if(['faltante','sobrante','revisar'].includes(t.estado)) return {c:'bad', txt: t.estado==='faltante' ? 'Faltante '+money(Math.abs(t.dif_total)) : t.estado==='sobrante' ? 'Sobrante '+money(t.dif_total) : 'No cuadró'};
+  if(t.errores || t.por_firmar || t.destiempo || t.tarde) return {c:'warn', txt:'Cuadró con detalles'};
+  return {c:'ok', txt:'Cuadró'};
+}
+function pasosTurno(t){
+  const p = [`<span class="paso ${t.eoptics?'si':'no'}">eOptics ${t.eoptics?'✓':'falta'}</span>`];
+  if(t.modo!=='deposito_directo') p.push(`<span class="paso ${t.depositos?'si':''}">Depósitos ${t.depositos}</span>`);
+  if(t.transferencias) p.push(`<span class="paso si">Transf. ${t.transferencias}</span>`);
+  if(t.vouchers) p.push(`<span class="paso si">Vouchers ${t.vouchers}</span>`);
+  if(t.leyendo) p.push(`<span class="paso">Leyendo ${t.leyendo}</span>`);
+  if(t.errores) p.push(`<span class="paso no">Con error ${t.errores}</span>`);
+  if(t.por_firmar) p.push(`<span class="paso">Por firmar ${t.por_firmar}</span>`);
+  return `<div class="pasos">${p.join('')}</div>`;
+}
+function textoFalta(t){
+  if(t.estado==='abierto') return t.eoptics ? 'Turno en curso. Cuando termines, haz el cierre.' : 'Turno en curso. Falta subir el corte de eOptics.';
+  if(t.estado==='sin_cierre') return t.eoptics ? 'Ya tiene corte de eOptics: entra y firma para completar.' : 'No se hizo el corte. Arrastra aquí el corte de eOptics y los depósitos de ese turno.';
+  if(t.accion==='enterado') return 'El corte no cuadró. Revisa y firma que estás enterada.';
+  if(t.errores) return 'Hay comprobantes que no se pudieron leer.';
+  return '';
+}
+async function pintarMiTablero(){
+  const cont = $('#miTablero'); if(!cont) return;
+  let d; try{ d = await rpc('con_mi_tablero'); }catch{ cont.innerHTML=''; return; }
+  const ts = d.turnos || [];
+  if(!ts.length){ cont.innerHTML=''; return; }
+  const hoy = d.hoy;
+  const dias = [...Array(7)].map((_,i) => sumarDias(hoy, i-6));
+  const porDia = f => ts.filter(t => t.fecha===f).sort((a,b) => String(a.abierto_en).localeCompare(String(b.abierto_en)));
+  const falta = ts.filter(t => t.accion || t.errores).sort((a,b) => (a.estado==='abierto')-(b.estado==='abierto') || String(b.fecha).localeCompare(a.fecha));
+  const destino = ts.find(t => t.estado==='abierto') || ts.find(t => t.estado==='sin_cierre');
+  const bien = ts.filter(t => t.fecha>=dias[0] && semaforo(t).c==='ok').length, total = ts.filter(t => t.fecha>=dias[0]).length;
+  cont.innerHTML = `
+    <div class="tb-tit"><h2>Mis cortes</h2><span class="sub">${bien} de ${total} cuadrados esta semana</span></div>
+    <div class="leyenda"><span><i style="background:var(--ok)"></i>Cuadró</span><span><i style="background:#C98A1B"></i>Con detalles</span>
+      <span><i style="background:var(--bad)"></i>Sin cierre o no cuadró</span><span><i style="background:var(--iris)"></i>Abierto</span></div>
+    <div class="semana">${dias.map(f => { const fd = fechaLocal(f), xs = porDia(f);
+      return `<div class="dia ${f===hoy?'hoy':''}"><div class="dn">${f===hoy?'hoy':DIAS_CORTO[fd.getDay()]}</div><div class="dd">${fd.getDate()}</div>
+        ${xs.length ? xs.map(t => { const s = semaforo(t);
+          return `<button class="tile ${s.c}" data-tt="${t.id}" title="${esc(t.caja)} · ${NOMBRE_TURNO[t.turno]} · ${s.txt}">${ABREV_TURNO[t.turno]||t.turno}</button>`; }).join('')
+          : '<span class="tile idle">—</span>'}</div>`; }).join('')}</div>
+    <div class="soltar ${destino?'':'apagado'}" id="zonaSoltar" role="button" tabindex="0">
+      ${ICO.camara}<span>${destino ? 'Arrastra aquí tus comprobantes o toca para elegirlos' : 'Abre tu turno para subir comprobantes'}</span>
+      ${destino ? `<small>PDF de eOptics, fotos de depósitos, vouchers y transferencias. El sistema los lee y acomoda cada uno en el turno de su fecha.</small>` : ''}
+    </div>
+    <input type="file" id="zonaArchivo" accept="image/*,application/pdf" multiple hidden>
+    ${falta.length ? `<div class="tb-tit"><h2>Te falta</h2><span class="sub">${falta.length}</span></div>
+      ${falta.map(t => { const s = semaforo(t);
+        return `<div class="tfila ${s.c}" data-tt="${t.id}">
+          <div class="tx"><b>${esc(t.caja)} · ${NOMBRE_TURNO[t.turno]} ${fechaCorta(t.fecha).slice(0,5)} <span class="chip ${t.estado}">${s.txt}</span></b>
+            <span>${textoFalta(t)}</span>${pasosTurno(t)}</div>
+          <button class="btn chico" data-ir="${t.id}">${t.estado==='abierto'?'Continuar':t.estado==='sin_cierre'?'Completar':t.accion==='enterado'?'Firmar':'Ver'}</button></div>`; }).join('')}`
+      : `<div class="aviso" style="margin-top:12px">${ICO.ok.replace('width="40" height="40"','width="22" height="22"')} Todo al día. ¡Bien!</div>`}`;
+  const irA = id => { const t = ts.find(x => x.id===id); if(!t) return;
+    if(t.estado==='abierto') return vistaTurno(t.id);
+    if(t.estado==='sin_cierre') return vistaAclarar(t.id, () => cargar());
+    if(t.accion==='enterado') return firmarEnterado(t);
+    toast(`${t.caja} · ${NOMBRE_TURNO[t.turno]} ${fechaCorta(t.fecha)}: ${semaforo(t).txt}.`); };
+  cont.querySelectorAll('[data-ir]').forEach(b => b.onclick = e => { e.stopPropagation(); irA(b.dataset.ir); });
+  cont.querySelectorAll('.tile[data-tt]').forEach(b => b.onclick = () => irA(b.dataset.tt));
+  const subirA = async (t, files) => {
+    if(!['abierto','sin_cierre'].includes(t.estado)) return toast('Ese turno ya está cerrado. Súbelo en tu turno abierto y el sistema lo acomoda.', true);
+    files = [...files].filter(f => /^image\/|application\/pdf/.test(f.type) || /\.(pdf|jpe?g|png|heic|webp)$/i.test(f.name));
+    if(!files.length) return toast('Solo PDF o fotos.', true);
+    toast(`Subiendo ${files.length} ${files.length===1?'archivo':'archivos'}…`);
+    await subirComprobantes(files, {turno:t.id});
+    toast('Listo. El sistema los está leyendo y acomodando.');
+    setTimeout(pintarMiTablero, 4000); setTimeout(pintarMiTablero, 12000);
+  };
+  // Arrastrar y soltar: sobre la zona (va al turno abierto) o sobre un turno en particular
+  const soltable = (el, getT) => {
+    el.addEventListener('dragover', e => { const t = getT(); if(!t) return; e.preventDefault(); el.classList.add('sobre'); });
+    el.addEventListener('dragleave', () => el.classList.remove('sobre'));
+    el.addEventListener('drop', e => { e.preventDefault(); el.classList.remove('sobre'); const t = getT(); if(t && e.dataTransfer?.files?.length) subirA(t, e.dataTransfer.files); });
+  };
+  cont.querySelectorAll('[data-tt]').forEach(el => soltable(el, () => ts.find(x => x.id===el.dataset.tt && ['abierto','sin_cierre'].includes(x.estado))));
+  const zona = $('#zonaSoltar');
+  if(destino){
+    soltable(zona, () => destino);
+    zona.onclick = () => $('#zonaArchivo').click();
+    zona.onkeydown = e => { if(e.key==='Enter'||e.key===' '){ e.preventDefault(); $('#zonaArchivo').click(); } };
+    $('#zonaArchivo').onchange = e => { if(e.target.files.length) subirA(destino, e.target.files); e.target.value=''; };
+  }
+}
+
+// ===================== v3.14 · Tablero de la Dirección =====================
+function sugerenciaDe(motivos){
+  const m = (motivos||[]).join(' ').toLowerCase();
+  if(m.includes('sin cierre') || m.includes('sigue abierto')) return 'Pide a la cajera completar el corte con sus comprobantes.';
+  if(m.includes('faltante')) return 'Revisa comprobantes y aclaración; si procede, autoriza el descuento.';
+  if(m.includes('sobrante')) return 'Verifica si falta registrar una venta o un comprobante en eOptics.';
+  if(m.includes('nadie abrió')) return 'Confirma si la caja trabajó ese turno; si no, márcalo revisado.';
+  if(m.includes('esperan su firma') || m.includes('a destiempo') || m.includes('a mano')) return 'Revisa la foto y firma en Panel → Hoy.';
+  if(m.includes('fondo')) return 'Pide recontar el fondo y la explicación de la diferencia.';
+  if(m.includes('diferencias')) return 'Abre el turno: las formas de pago no coinciden entre sí.';
+  if(m.includes('tarde')) return 'Recuerda el horario de corte a la cajera.';
+  return 'Abre el turno y revisa.';
+}
+function svgBarrasDias(dias){
+  const W = 640, H = 170, pl = 24, pb = 22, n = dias.length, bw = (W-pl-4)/n;
+  const tot = d => d.ok + d.no_cuadro + d.sin_cierre;
+  const max = Math.max(1, ...dias.map(tot));
+  const y = v => (H-pb) - v*(H-pb-8)/max;
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Turnos por día">`;
+  for(const g of [0, Math.round(max/2), max]) s += `<line x1="${pl}" x2="${W}" y1="${y(g)}" y2="${y(g)}" stroke="var(--line)"/><text x="0" y="${y(g)+4}">${g}</text>`;
+  dias.forEach((d,i) => {
+    const x = pl + i*bw + 1.5, w = Math.max(2, bw-3); let base = 0;
+    for(const [v,col] of [[d.ok,'var(--ok)'],[d.no_cuadro,'var(--bad)'],[d.sin_cierre,'#7A1F14']]){
+      if(v){ s += `<rect x="${x}" y="${y(base+v)}" width="${w}" height="${y(base)-y(base+v)}" fill="${col}" rx="2"><title>${fechaCorta(d.fecha).slice(0,5)}: ${d.ok} cuadró, ${d.no_cuadro} no cuadró, ${d.sin_cierre} sin cierre</title></rect>`; base += v; }
+    }
+    if(d.tarde) s += `<circle cx="${x+w/2}" cy="${y(base)-6}" r="3" fill="#C98A1B"><title>${d.tarde} cerrado(s) tarde</title></circle>`;
+    if(i % Math.ceil(n/8) === 0 || i===n-1) s += `<text x="${x+w/2}" y="${H-6}" text-anchor="middle">${fechaCorta(d.fecha).slice(0,5)}</text>`;
+  });
+  return s + '</svg>';
+}
+function svgBarrasH(filas, campos){
+  if(!filas.length) return '';
+  const W = 640, fh = 26, H = filas.length*fh + 6, pl = 150;
+  const max = Math.max(1, ...filas.map(f => campos.reduce((s,[k])=>s+(Number(f[k])||0),0)));
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Eventualidades por persona">`;
+  filas.forEach((f,i) => {
+    const y = i*fh + 4; let x = pl;
+    s += `<text x="0" y="${y+15}" style="fill:var(--ink);font-weight:600">${esc(String(f.nombre).slice(0,22))}</text>`;
+    for(const [k,col,et] of campos){ const v = Number(f[k])||0; if(!v) continue; const w = v*(W-pl-40)/max;
+      s += `<rect x="${x}" y="${y}" width="${w}" height="18" fill="${col}" rx="3"><title>${et}: ${v}</title></rect>`; x += w; }
+    const tot = campos.reduce((s2,[k])=>s2+(Number(f[k])||0),0);
+    s += `<text x="${x+6}" y="${y+14}">${tot || '0'}</text>`;
+  });
+  return s + '</svg>';
+}
+async function panelTablero(){
+  const [d, rv] = await Promise.all([rpc('con_tablero_direccion', {p_dias:30}), rpc('con_revision_turnos', {p_dias:30})]);
+  const h = d.hoy || {};
+  const todos = (rv.turnos||[]).filter(x => x.nivel!=='ok' && !x.revisado_en);
+  const sinReg = todos.filter(x => x.estado==='sin_registro');
+  const res = todos.filter(x => x.estado!=='sin_registro')
+    .sort((a,b) => (a.nivel==='prioritario'?0:1)-(b.nivel==='prioritario'?0:1) || String(b.fecha).localeCompare(a.fecha));
+  const pri = res.filter(x => x.nivel==='prioritario').length;
+  const falt30 = (d.dias||[]).reduce((s,x)=>s+Number(x.faltante||0),0);
+  $('#pc').innerHTML = `
+    <div class="kgrid">
+      <div class="kbox ok"><b>${h.cuadrados||0}</b><span>Cuadraron hoy</span></div>
+      <div class="kbox ${h.no_cuadrados?'bad':''}"><b>${h.no_cuadrados||0}</b><span>No cuadraron hoy${h.faltante?' · falta '+money(h.faltante):''}</span></div>
+      <div class="kbox ${h.sin_cierre?'bad':''}"><b>${h.sin_cierre||0}</b><span>Sin cierre hoy${h.abiertos?' · '+h.abiertos+' abierto(s)':''}</span></div>
+      <div class="kbox ${d.por_firmar?'warn':''}"><b>${d.por_firmar||0}</b><span>Esperan su firma</span></div>
+    </div>
+    <div class="tb-tit"><h2>Por resolver</h2><span class="sub">${res.length ? `${pri} prioritario(s) · ${res.length-pri} moderado(s)` : 'nada pendiente'}</span></div>
+    ${sinReg.length ? `<div class="aviso" style="display:flex;gap:10px;align-items:center;margin-top:10px"><div style="flex:1"><b>${sinReg.length} turno(s) que nadie abrió</b>
+      <span class="sub" style="display:block">${[...new Set(sinReg.map(x=>x.caja))].map(esc).join(', ')}. Si esas cajas no trabajaron, márquelos revisados.</span></div>
+      <button class="btn chico sec" id="sinRegOk">Marcar revisados</button></div>` : ''}
+    <div class="bloque" style="padding:4px 14px">${res.length ? res.slice(0,25).map(x => `
+      <div class="resolver">
+        <div class="tx"><span class="chip ${x.nivel==='prioritario'?'faltante':'revisar'}">${x.nivel==='prioritario'?'Prioritario':'Moderado'}</span><b style="display:block;margin-top:4px">${fechaCorta(x.fecha).slice(0,5)} · ${NOMBRE_TURNO[x.turno]||esc(x.turno)} · ${esc(x.caja)}</b>
+          <span class="sub" style="display:block">${x.usuario?esc(cap(x.usuario.split(' ')[0]))+'. ':''}${(x.motivos||[]).map(esc).join(' · ')}</span>
+          <div class="sug">→ ${sugerenciaDe(x.motivos)}</div></div>
+        <div class="bts">${x.id?`<button class="btn chico" data-det="${x.id}">Abrir</button>`:''}
+          <button class="btn chico sec" data-rev="${x.id||''}" data-ral="${x.alerta||''}">Revisado</button></div></div>`).join('')
+      + (res.length>25 ? `<p class="sub">Y ${res.length-25} más en Alertas → Revisión de turnos.</p>` : '')
+      : `<div class="vacio-msg">Todo revisado.</div>`}</div>
+    <div class="tb-tit"><h2>Últimos 30 días</h2><span class="sub">faltantes ${money(falt30)}</span></div>
+    <div class="grafica">${svgBarrasDias(d.dias||[])}
+      <div class="leyenda"><span><i style="background:var(--ok)"></i>Cuadró</span><span><i style="background:var(--bad)"></i>No cuadró</span>
+        <span><i style="background:#7A1F14"></i>Sin cierre</span><span><i style="background:#C98A1B;border-radius:50%"></i>Cerró tarde</span></div></div>
+    <div class="tb-tit"><h2>Por cajera</h2></div>
+    <div class="grafica">${svgBarrasH((d.por_cajera||[]).filter(x=>x.problemas>0), [['no_cuadro','var(--bad)','No cuadró'],['sin_cierre','#7A1F14','Sin cierre'],['tarde','#C98A1B','Tarde']]) || '<p class="sub">Sin eventualidades.</p>'}
+      <table class="tabla-mini" style="margin-top:8px"><tr><th>Cajera</th><th>Turnos</th><th>No cuadró</th><th>Sin cierre</th><th>Tarde</th><th>Faltante</th></tr>
+      ${(d.por_cajera||[]).map(x=>`<tr><td>${esc(x.nombre)}</td><td>${x.turnos}</td><td>${x.no_cuadro}</td><td>${x.sin_cierre}</td><td>${x.tarde}</td><td>${money(x.faltante)}</td></tr>`).join('')}</table></div>
+    <div class="tb-tit"><h2>Por caja</h2></div>
+    <div class="grafica"><table class="tabla-mini"><tr><th>Caja</th><th>Turnos</th><th>No cuadró</th><th>Sin cierre</th><th>Tarde</th></tr>
+      ${(d.por_caja||[]).map(x=>`<tr><td>${esc(x.nombre)}</td><td>${x.turnos}</td><td>${x.no_cuadro}</td><td>${x.sin_cierre}</td><td>${x.tarde}</td></tr>`).join('')}</table></div>`;
+  $('#pc').querySelectorAll('[data-det]').forEach(b => b.onclick = () => detalleTurno(b.dataset.det));
+  $('#pc').querySelectorAll('[data-rev]').forEach(b => b.onclick = () => ocupado(b, async () => {
+    if(b.dataset.rev) await rpc('con_revisar_turno', {p_turno:b.dataset.rev}); else await rpc('con_revisar_alerta', {p_alerta:b.dataset.ral});
+    b.closest('.resolver').remove(); toast('Marcado como revisado.');
+  }));
+  if($('#sinRegOk')) $('#sinRegOk').onclick = () => ocupado($('#sinRegOk'), async () => {
+    for(const x of sinReg) if(x.alerta) await rpc('con_revisar_alerta', {p_alerta:x.alerta});
+    toast('Marcados como revisados.'); panelTablero();
+  });
+}
+
+// ===================== v3.14 · Resumen mensual =====================
+const MESES_N = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+async function panelMensual(){
+  const h = new Date();
+  const opciones = [...Array(12)].map((_,i) => { const d = new Date(h.getFullYear(), h.getMonth()-i, 1);
+    return {v:`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-01`, n:`${MESES_N[d.getMonth()]} ${d.getFullYear()}`}; });
+  let mes = opciones[1].v; try{ mes = sessionStorage.getItem('coe_mes') || mes; }catch{}
+  const r = await rpc('con_resumen_mes', {p_mes:mes});
+  const d = r.datos || {}, sg = r.sugerencias?.lista || [];
+  const noCuadro = (d.faltantes||0)+(d.sobrantes||0)+(d.revisar||0);
+  const pct = d.turnos ? Math.round(100*(d.cuadrados||0)/d.turnos) : 0;
+  const nom = opciones.find(o=>o.v===mes)?.n || mes;
+  $('#pc').innerHTML = `
+    <div class="no-print" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <select id="mesSel" style="width:auto">${opciones.map(o=>`<option value="${o.v}" ${o.v===mes?'selected':''}>${o.n}</option>`).join('')}</select>
+      <button class="btn chico sec" id="mesGen">${sg.length?'Actualizar sugerencias':'Generar sugerencias'}</button>
+      <button class="btn chico" id="mesImp">Imprimir</button></div>
+    <div class="hoja-mes bloque">
+      <div class="enc"><img src="assets/coe-logo.png" alt="Centro Ocular Especializado">
+        <div><b style="font-size:18px">Resumen de caja · ${nom}</b><br><span class="sub">Del ${fechaCorta(d.desde)} al ${fechaCorta(d.hasta)}${r.generado?' · generado '+fechaCorta(r.generado):''}</span></div></div>
+      <div class="kgrid">
+        <div class="kbox ok"><b>${pct}%</b><span>Cuadraron (${d.cuadrados||0} de ${d.turnos||0})</span></div>
+        <div class="kbox ${noCuadro?'bad':''}"><b>${noCuadro}</b><span>No cuadraron · faltante ${money(d.monto_faltante)}${d.monto_sobrante?' · sobrante '+money(d.monto_sobrante):''}</span></div>
+        <div class="kbox ${d.sin_cierre?'bad':''}"><b>${d.sin_cierre||0}</b><span>Sin cierre · ${d.completados_tarde||0} completados tarde</span></div>
+        <div class="kbox ${(d.a_destiempo||d.capturas_a_mano)?'warn':''}"><b>${(d.a_destiempo||0)+(d.capturas_a_mano||0)}</b><span>A destiempo o a mano · ${d.sin_firma||0} sin firma</span></div>
+      </div>
+      <h3 style="margin:16px 0 6px">Sugerencias</h3>
+      ${sg.length ? `<ol class="sugs">${sg.map(s=>`<li><span class="pr ${s.prioridad}">${s.prioridad}</span><b>${esc(s.titulo)}</b><br><span>${esc(s.detalle)}</span></li>`).join('')}</ol>`
+        : `<p class="sub">Aún no hay sugerencias para este mes. Toca "Generar sugerencias" (tarda menos de un minuto).</p>`}
+      <h3 style="margin:16px 0 6px">Por cajera</h3>
+      <table class="tabla-mini"><tr><th>Cajera</th><th>Turnos</th><th>Faltantes</th><th>Monto</th><th>Sobrantes</th><th>Sin cierre</th><th>Tarde</th></tr>
+        ${(d.por_cajera||[]).map(x=>`<tr><td>${esc(x.nombre)}</td><td>${x.turnos}</td><td>${x.faltantes}</td><td>${money(x.monto_faltante)}</td><td>${x.sobrantes}</td><td>${x.sin_cierre}</td><td>${x.tarde}</td></tr>`).join('')}</table>
+      <h3 style="margin:16px 0 6px">Por caja</h3>
+      <table class="tabla-mini"><tr><th>Caja</th><th>Turnos</th><th>No cuadró</th><th>Sin cierre</th><th>Tarde</th></tr>
+        ${(d.por_caja||[]).map(x=>`<tr><td>${esc(x.nombre)}</td><td>${x.turnos}</td><td>${x.no_cuadro}</td><td>${x.sin_cierre}</td><td>${x.tarde}</td></tr>`).join('')}</table>
+      <p class="sub" style="margin-top:10px">Otros: ${d.sin_registro||0} turnos sin registro · ${d.cierres_automaticos||0} cierres automáticos · ${d.fondos_no_coinciden||0} fondos que no coincidieron · ${d.no_aprobados||0} comprobantes no aprobados.</p>
+    </div>`;
+  $('#mesSel').onchange = e => { try{ sessionStorage.setItem('coe_mes', e.target.value); }catch{} panelMensual(); };
+  $('#mesImp').onclick = () => window.print();
+  $('#mesGen').onclick = () => ocupado($('#mesGen'), async () => {
+    await rpc('con_resumen_generar', {p_mes:mes});
+    toast('Generando sugerencias…');
+    for(let i=0;i<12;i++){ await new Promise(ok=>setTimeout(ok,5000));
+      const x = await rpc('con_resumen_mes', {p_mes:mes}); if(x.generado && x.generado!==r.generado) return panelMensual(); }
+    toast('Tardó más de lo normal; vuelve a abrir esta pestaña en un momento.', true);
+  });
 }
 
 // ===================== Pendientes de la cajera =====================
@@ -1636,13 +1929,14 @@ async function vistaDia(suc, fecha){
 }
 
 // ===================== Panel =====================
-let tabPanel = 'hoy';
+let tabPanel = null;
 function vistaPanel(tab){
   clearTimeout(sondeo);
-  tabPanel = tab || tabPanel;
+  const rolP = S.estado.usuario.rol, esAdmin = rolP==='admin', dir = ['admin','contabilidad'].includes(rolP);
+  tabPanel = tab || tabPanel || (dir ? 'tablero' : 'hoy');
   $('#btnPanel').dataset.en='1'; $('#btnPanel').textContent='Caja';
-  const rolP = S.estado.usuario.rol, esAdmin = rolP==='admin';
-  const tabs = [['hoy','Hoy'],['historial','Historial'],['alertas','Alertas']];
+  const tabs = dir ? [['tablero','Tablero'],['hoy','Hoy'],['historial','Historial'],['alertas','Alertas'],['mensual','Mensual']]
+                   : [['hoy','Hoy'],['historial','Historial'],['alertas','Alertas']];
   if(rolP!=='contabilidad') tabs.push(['coberturas','Coberturas']);
   if(['admin','contabilidad'].includes(rolP)) tabs.push(['retro','Retroactivos']);
   if(esAdmin) tabs.push(['usuarios','Usuarios'],['ajustes','Ajustes']);
@@ -1650,7 +1944,7 @@ function vistaPanel(tab){
     <nav class="tabs">${tabs.map(([k,n])=>`<button data-tab="${k}" aria-current="${k===tabPanel}">${n}</button>`).join('')}</nav>
     <div id="pc"><p class="sub">Cargando…</p></div>`;
   app.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => vistaPanel(b.dataset.tab));
-  ({hoy:panelHoy, historial:panelHistorial, alertas:panelAlertas, coberturas:panelCoberturas, retro:panelRetro, usuarios:panelUsuarios, ajustes:panelAjustes})[tabPanel]()
+  ({tablero:panelTablero, mensual:panelMensual, hoy:panelHoy, historial:panelHistorial, alertas:panelAlertas, coberturas:panelCoberturas, retro:panelRetro, usuarios:panelUsuarios, ajustes:panelAjustes})[tabPanel]()
     .catch(e => { $('#pc').innerHTML = `<div class="aviso mal">${esc(e.message)}</div>`; });
 }
 
