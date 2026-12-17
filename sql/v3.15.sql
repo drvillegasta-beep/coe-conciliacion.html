@@ -1,0 +1,6 @@
+-- COE Conciliación · v3.15 · Avisos también por Telegram (mientras se activa WhatsApp)
+-- _con_telegram(texto) → función con-telegram (supabase/functions/con-telegram). Requiere el secreto TELEGRAM_TOKEN.
+-- Los chats destino se guardan solos en con_config.telegram_chats al agregar el bot al grupo.
+-- Para apagarlo: insert/update con_config telegram_activo = 'no'.
+-- _con_push (alertas al momento) y _con_push_texto (19:00, 10:00 y resumen mensual) llaman a _con_telegram además del aviso al iPhone.
+-- Aplicada como migración con_v3_15_telegram.
