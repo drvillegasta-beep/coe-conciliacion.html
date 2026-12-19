@@ -13,7 +13,7 @@ async function cfg(clave: string) {
 }
 
 async function descubrir(token: string) {
-  const r = await fetch(`https://api.telegram.org/bot${token}/getUpdates?allowed_updates=${encodeURIComponent('["message","my_chat_member"]')}`);
+  const r = await fetch(`https://api.telegram.org/bot${token}/getUpdates`);
   const j = await r.json();
   if (!j.ok) throw new Error(j.description || 'getUpdates falló');
   const chats = new Map<string, string>();
@@ -41,7 +41,12 @@ Deno.serve(async (req: Request) => {
         await sb.from('con_config').upsert({ clave: 'telegram_chats', valor: todos.join(',') });
         chats = todos;
       }
-      if (body.descubrir) return json({ ok: true, chats: Object.fromEntries(encontrados), guardados: chats });
+      if (body.descubrir) {
+        const me = await (await fetch(`https://api.telegram.org/bot${token}/getMe`)).json().catch(() => ({}));
+        const wh = await (await fetch(`https://api.telegram.org/bot${token}/getWebhookInfo`)).json().catch(() => ({}));
+        return json({ ok: true, bot: me?.result?.username, webhook: wh?.result?.url || '', pendientes: wh?.result?.pending_update_count,
+                      chats: Object.fromEntries(encontrados), guardados: chats });
+      }
     } catch (e: any) { return json({ ok: false, error: String(e?.message || e) }); }
   }
   if (!chats.length) return json({ ok: false, error: 'Sin chats: agregue el bot al grupo y escriba /start.' });
