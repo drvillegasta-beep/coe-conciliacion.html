@@ -649,7 +649,7 @@ function comision(t){
 }
 function refBenef(){const r=CFG.ref||{};return r.nuevoTipo==='monto'?money(r.nuevoValor)+' de descuento':r.nuevoTipo==='porcentaje'?r.nuevoValor+'% de descuento':'Antirreflejante sin costo'}
 const clinic=()=>`WhatsApp Óptica ${fmtTel(CFG.waOptica)} · Tel. clínica (443) 465 6645 / (459) 596 2268`;
-const waLink=(tel,txt)=>`https://wa.me/52${String(tel||'').replace(/\D/g,'').slice(-10)}?text=${encodeURIComponent(txt)}`;
+const waLink=(tel,txt)=>{const d=String(tel||'').replace(/\D/g,'').slice(-10);return d.length===10?`https://wa.me/52${d}?text=${encodeURIComponent(txt)}`:`https://wa.me/?text=${encodeURIComponent(txt)}`};
 
 /* ================= íconos, pestañas y ventanas ================= */
 const ICP={
@@ -738,7 +738,7 @@ function pedirPIN(titulo){
   });
 }
 function mensajeWA(texto,tel,onSent){
-  const box=modal(`<h3>Mensaje de WhatsApp</h3><p class="tiny">Para ${esc(fmtTel(tel))} · se envía desde el WhatsApp de la óptica ${fmtTel(CFG.waOptica)}.</p>
+  const box=modal(`<h3>Mensaje de WhatsApp</h3><p class="tiny">${String(tel||'').replace(/\D/g,'').length>=10?'Para '+esc(fmtTel(tel)):'<b>Paciente sin teléfono registrado:</b> elija el contacto en WhatsApp'} · se envía desde el WhatsApp de la óptica ${fmtTel(CFG.waOptica)}.</p>
     <textarea id="copybox" class="msg" rows="9" style="width:100%">${esc(texto)}</textarea>
     <div class="actions"><a class="btn wa" data-open-wa target="_blank" rel="noopener" href="${waLink(tel,texto)}">Abrir WhatsApp</a><button class="btn" data-c>Copiar</button>${onSent?'<button class="btn primary" data-s>Registrar como enviado</button>':''}<button class="btn" data-k>Cerrar</button></div>`,(e,b)=>{
       if(e.target.closest('[data-open-wa]')){const t=b.querySelector('#copybox').value;e.target.closest('[data-open-wa]').href=waLink(tel,t)}
@@ -1028,7 +1028,7 @@ function vExpForm(p){
   const nom=p?p.nombre:(pf.nombre||''), tel=p?(p.telefono||''):(pf.telefono||''), nac=p?(p.nacimiento||''):(pf.nacimiento||'');
   const prov=ex?ex.proveedor:(pf.proveedor||'');
   const titulo=ex?(incompleto(ex)?'Completar expediente':'Editar graduación'):(p?'Nueva graduación':'Nuevo paciente');
-  if(EX.dxInit!==titulo+(ex?ex.id:'')){EX.dx=ex?[...(ex.dx||[])]:[];EX.dxInit=titulo+(ex?ex.id:'');EX.lcOn=null}
+  if(EX.dxInit!==titulo+(ex?ex.id:'')){EX.dx=ex?[...(ex.dx||[])]:[];EX.dxInit=titulo+(ex?ex.id:'');EX.lcOn=null;EX.sinTel=false}
   const RXF=[['esf',''],['cil',''],['eje',''],['add','']];
   const lcOn=EX.lcOn!=null?EX.lcOn:lcTiene(ex);
   return `<button class="btn sm" data-expback>‹ ${p?'Volver al expediente':(EX.regresar?'Volver al trabajo':'Expedientes')}</button>
@@ -1037,7 +1037,7 @@ function vExpForm(p){
   ${p?'':`<div class="card"><div class="split"><h3>¿Ya tiene hoja de laboratorio de eOptics?</h3>${EX.hoja?'<span class="pill ok">Datos tomados de la hoja</span>':''}</div>
     <p class="tiny" style="margin:0">Súbala y se llenan solos el nombre, el teléfono y la refracción.</p>
     ${EX.leyendo?'<div class="alert info">Leyendo la hoja…</div>':`<input id="x-hoja" type="file" accept="image/*,application/pdf">`}</div>`}
-  <div class="card"><h3>Paciente</h3><div class="fields"><div class="f w2"><label for="x-nom">Nombre completo *</label><input id="x-nom" value="${esc(nom)}"></div><div class="f"><label for="x-nac">Fecha de nacimiento *</label><input id="x-nac" type="date" value="${esc(nac)}"></div><div class="f"><label for="x-tel">WhatsApp *</label><input id="x-tel" inputmode="tel" placeholder="10 dígitos" value="${esc(tel)}"></div></div>
+  <div class="card"><h3>Paciente</h3><div class="fields"><div class="f w2"><label for="x-nom">Nombre completo *</label><input id="x-nom" value="${esc(nom)}"></div><div class="f"><label for="x-nac">Fecha de nacimiento *</label><input id="x-nac" type="date" value="${esc(nac)}"></div><div class="f"><label for="x-tel">WhatsApp</label><input id="x-tel" inputmode="tel" placeholder="10 dígitos" value="${esc(tel)}"></div></div>
     ${p?'':'<div id="x-dup"></div>'}</div>
   <div class="card"><h3>Agudeza visual sin corrección</h3>${grid(['Lejos','Cerca'],[['scl','20/'],['scc','J']])}</div>
   <div class="card"><h3>Refracción completa</h3><p class="tiny" style="margin:0">La refracción subjetiva total. Opcional si es igual a la final.</p>${grid(['Esfera','Cilindro','Eje','Adición'],RXF,'c_')}</div>
@@ -1082,7 +1082,7 @@ async function expSave(btn){
   const ex=EX.editar&&p?p.examenes.find(x=>x.id===EX.editar):null;
   if(!v('x-nom'))errs.push('Escriba el nombre del paciente.');
   if(!v('x-nac'))errs.push('Capture la fecha de nacimiento; con ella se calcula la edad.');
-  const telx=v('x-tel').replace(/\D/g,''); if(!/^\d{10}$/.test(telx))errs.push(telx?'El WhatsApp debe tener 10 dígitos.':'Falta el WhatsApp del paciente.');
+  const telx=v('x-tel').replace(/\D/g,''); if(telx&&!/^\d{10}$/.test(telx))errs.push('El WhatsApp debe tener 10 dígitos.');
   const soloLC=document.getElementById('x-lcon').checked;
   ['od','oi'].forEach(e=>{const E=e.toUpperCase();
     if(!v(`x-${e}-scl`))errs.push(`Falta agudeza visual sin corrección de lejos ${E}.`);
@@ -1104,6 +1104,7 @@ async function expSave(btn){
   const bloquean=errs.filter(x=>duro(x)||!EX.na);
   if(bloquean.length){box.innerHTML=errs.map(x=>`<div class="alert ${duro(x)||!EX.na?'bad':'warn'}">${duro(x)||!EX.na?'✕':'–'} ${esc(x)}</div>`).join('')
     +(errs.some(x=>!duro(x))?`<label class="switch alert warn" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="x-na" ${EX.na?'checked':''}> <span><b>No aplica</b> · no tenemos estos datos; guardar sin ellos y completarlos después.</span></label>`:'');box.scrollIntoView({block:'center'});return}
+  if(!telx&&!EX.sinTel){box.innerHTML=`<div class="alert warn split"><span>! <b>No se registró número de WhatsApp.</b> No se podrán mandar avisos al paciente hasta capturarlo. ¿Desea continuar?</span><button class="btn sm primary" type="button" data-sintel="x">Sí, guardar sin teléfono</button></div>`;box.scrollIntoView({block:'center'});return}
   btn.disabled=true; btn.textContent='Guardando…';
   let archivo=null; const fl=document.getElementById('x-file').files[0]||(EX.hoja&&EX.hoja.file);
   if(fl){try{archivo=await subirArchivo(fl)}catch(e){toast('No se pudo subir el respaldo: '+cleanErr(e),true);btn.disabled=false;btn.textContent='Guardar en expediente';return}}
@@ -1211,7 +1212,7 @@ function resetNew(){NEW={step:1,
   hj:{file:null,leyendo:false,prog:0,origen:'',L:null,err:''},
   m:{venta:'',paciente:'',telefono:'',fecha_entrega:'',tipo:'Monofocal',material:'',total_lentes:'',total_productos:'',total:'',pago:'',forma:'Efectivo',folio:''},
   rx:{od:{esf:'',cil:'',eje:'',add:'',dnp:'',alt:''},oi:{esf:'',cil:'',eje:'',add:'',dnp:'',alt:''}},
-  paciente_id:'',lab:'',gar:false,ref:'',refOk:true,lcdias:null,ojos:'ambos',ojosAuto:'',noAplica:false,omitidos:[]}}
+  paciente_id:'',lab:'',gar:false,ref:'',refOk:true,lcdias:null,ojos:'ambos',ojosAuto:'',noAplica:false,omitidos:[],sinTel:false}}
 resetNew();
 const TIPOS=['Monofocal','Bifocal','Progresivo','Lente de contacto'];
 const TRATS=['Blanca','AR','Fotocromático','Fotocromático AR','Blue Free','Blue-ray','Polarizado','Panoramic Revolution 360','Panoramic Revolution 360 FOTO','Thin & Lite'];
@@ -1261,7 +1262,7 @@ function w1(){
   } else {
     body=`<div class="split"><h3>Datos del ticket</h3><span class="pill warn">${d.origen==='foto'?'Leído de foto · por verificar':'Captura manual · por verificar'}</span></div>${cambiar}
     <div class="alert warn">! ${d.origen==='foto'?'De la foto se leyó lo que se pudo; revise cada dato contra el ticket.':'No se pudo leer el archivo.'} Al guardar ya no se pueden cambiar y Contabilidad los verifica contra la imagen. Con el PDF de eOptics todo se llena solo.</div>
-    <div class="fields">${mi('venta','No. de venta *','inputmode="numeric"')}${mi('telefono','WhatsApp del paciente *','inputmode="tel"')}<div class="f w2"><label for="nm-paciente">Paciente *</label><input id="nm-paciente" data-nm="paciente" value="${esc(NEW.m.paciente)}"></div></div>
+    <div class="fields">${mi('venta','No. de venta *','inputmode="numeric"')}${mi('telefono','WhatsApp del paciente','inputmode="tel"')}<div class="f w2"><label for="nm-paciente">Paciente *</label><input id="nm-paciente" data-nm="paciente" value="${esc(NEW.m.paciente)}"></div></div>
     <div class="fields"><div class="f"><label for="nm-tipo">Tipo de lente</label><select id="nm-tipo" data-nm="tipo">${TIPOS.map(o=>`<option ${NEW.m.tipo===o?'selected':''}>${o}</option>`).join('')}</select></div>${mi('material','Material y tratamiento')}${mi('fecha_entrega','Fecha de entrega','type="date"')}</div>
     <div class="fields">${mi('total_lentes','Total lentes *','inputmode="decimal"')}${mi('total_productos','Armazón y productos','inputmode="decimal"')}${mi('pago','Pago recibido *','inputmode="decimal"')}<div class="f"><label for="nm-forma">Forma de pago</label><select id="nm-forma" data-nm="forma">${['Efectivo','Tarjeta','Transferencia'].map(o=>`<option ${NEW.m.forma===o?'selected':''}>${o}</option>`).join('')}</select></div></div>`;
   }
@@ -1269,13 +1270,16 @@ function w1(){
   if(!/^\d{3,}$/.test(t.venta)) errs.push('Falta el número de venta.');
   if(dup) errs.push(`La venta ${t.venta} ya está registrada. Un ticket no se puede usar dos veces.`);
   if(!t.paciente) errs.push('Falta el nombre del paciente.');
-  if(!/^\d{10}$/.test(t.telefono)) errs.push('Falta el teléfono del paciente (10 dígitos).');
+  const tdig=String(t.telefono||'').replace(/\D/g,'');
+  if(tdig&&!/^\d{10}$/.test(tdig)) errs.push('El teléfono del paciente debe tener 10 dígitos.');
+  if(!tdig&&!NEW.sinTel) errs.push('SINTEL');
   if(t.total<=0) errs.push('Falta el total de la venta.');
   if(!t.pagos.length) errs.push('El ticket no trae pagos: sin anticipo no se registra el trabajo.');
   if(t.pagado>t.total+0.01) errs.push('Los pagos superan el total.');
   const warns=[]; if(t.total>0&&t.pagado>0&&pct<CFG.anticipo) warns.push(`Anticipo de ${Math.round(pct)}%: se guarda, pero no entra al pedido hasta completar el ${CFG.anticipo}%.`);
+  if(!tdig&&NEW.sinTel) warns.push('Sin teléfono del paciente: no se le podrán mandar avisos por WhatsApp hasta capturarlo en su expediente.');
   NEW.w1ok=!errs.length;
-  return `<div class="card">${body}<div id="w1-chk" class="form">${errs.map(e=>`<div class="alert bad">✕ ${esc(e)}</div>`).join('')}${warns.map(e=>`<div class="alert warn">! ${esc(e)}</div>`).join('')}${!errs.length&&!warns.length?`<div class="alert ok">✓ Pagado ${Math.round(pct)}% · cumple el anticipo mínimo.</div>`:''}</div></div>
+  return `<div class="card">${body}<div id="w1-chk" class="form">${errs.map(e=>e==='SINTEL'?`<div class="alert warn split"><span>! <b>No se registró número de teléfono del paciente.</b> No se le podrán mandar avisos por WhatsApp. ¿Desea continuar?</span><button class="btn sm primary" type="button" data-sintel="w">Sí, continuar sin teléfono</button></div>`:`<div class="alert bad">✕ ${esc(e)}</div>`).join('')}${warns.map(e=>`<div class="alert warn">! ${esc(e)}</div>`).join('')}${!errs.length&&!warns.length?`<div class="alert ok">✓ Pagado ${Math.round(pct)}% · cumple el anticipo mínimo.</div>`:''}</div></div>
   <div class="actions"><button class="btn primary big" data-wiz="2" ${errs.length?'disabled':''}>Continuar con la hoja de laboratorio</button></div>`;
 }
 function pacienteDe(nombre,numEo){const n=String(nombre||'').trim().toLowerCase();return DB.pacientes.find(p=>(numEo&&p.num_eoptics===numEo)||p.nombre.trim().toLowerCase()===n)}
@@ -1709,6 +1713,7 @@ document.getElementById('main').addEventListener('click',async e=>{
   if(C('[data-hjreset]')){NEW.hj={file:null,leyendo:false,prog:0,origen:'',L:null,err:''};render();return}
   if(el=C('[data-lab]')){NEW.lab=el.dataset.lab;wizCheck();render();return}
   if(C('[data-wsave]')){wizCheck();if(NEW.gar&&NEW.refOk)wizSave();return}
+  if(el=C('[data-sintel]')){if(el.dataset.sintel==='w'){NEW.sinTel=true;render()}else{EX.sinTel=true;const b=document.querySelector('[data-expsave]');if(b)expSave(b)}return}
   if(el=C('[data-ojos]')){NEW.ojos=el.dataset.ojos;NEW.ojosAuto='';render();return}
   if(C('[data-explc]')){const t=T(),pp=pacW(),ex=pp&&pp.examenes[0];EX.regresar=true;EX.dxInit=null;EX.hoja=null;VIEW='expediente';
     if(pp){EX.nuevo=false;EX.sel=pp.id;EX.form=true;EX.editar=ex?ex.id:null}else{EX.nuevo=true;EX.sel=null;EX.form=false;EX.editar=null;EX.prefill={nombre:LECT.titulo(t.paciente),telefono:t.telefono}}
