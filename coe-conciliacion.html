@@ -201,6 +201,8 @@ table.desglose td:last-child{text-align:right;font-variant-numeric:tabular-nums}
 .chip{display:inline-block;font-size:12px;font-weight:700;padding:4px 9px;border-radius:999px;white-space:nowrap;background:var(--paper);color:var(--idle)}
 .chip.cuadrado{background:var(--ok-soft);color:var(--ok)}
 .chip.faltante,.chip.sin_cierre{background:var(--bad-soft);color:var(--bad)}
+.chip.pausa{background:#E3EEF3;color:#1D4F66}.chip.agrupado{background:#E1F1E7;color:#25734A}
+.resultado.agrupado,.resultado.pausa{background:#E3EEF3;color:#1D4F66}
 .chip.sobrante,.chip.revisar{background:var(--warn-soft);color:var(--warn)}
 .chip.abierto{background:var(--iris-soft);color:var(--iris)}
 .chip.retro{background:var(--warn-soft);color:var(--warn)}
@@ -286,7 +288,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 </script>
 <script>
 // ===================== Configuración =====================
-const VERSION = 'v3.16 · 19 dic 2026';
+const VERSION = 'v3.17 · 19 dic 2026';
 const SUPABASE_URL  = 'https://ckjkdenwqicdjvodflba.supabase.co';
 const SUPABASE_ANON = 'sb_publishable_6kfSTYsmi2KxAeX0AMwymQ_dWPTAxYz';
 const BUCKET = 'con-evidencias';
@@ -298,7 +300,7 @@ const EVID = {
   eoptics:{n:'Corte de eOptics'}, depositador:{n:'Depósito'}, transferencia:{n:'Transferencia'},
   voucher:{n:'Voucher de terminal'}, auto:{n:'Comprobante'}, corte_dia:{n:'Corte final del depositador'}
 };
-const ESTADOS = {cuadrado:'Cuadró', faltante:'Faltante', sobrante:'Sobrante', revisar:'Revisar', abierto:'Abierto', sin_cierre:'Sin cierre', retro:'Borrador retroactivo'};
+const ESTADOS = {cuadrado:'Cuadró', faltante:'Faltante', sobrante:'Sobrante', revisar:'Revisar', abierto:'Abierto', sin_cierre:'Sin cierre', retro:'Borrador retroactivo', pausa:'En pausa · corte único', agrupado:'Corte único'};
 
 // ===================== Utilidades =====================
 const $ = s => document.querySelector(s);
@@ -759,6 +761,8 @@ const sumarDias = (iso, n) => { const d = fechaLocal(iso); d.setDate(d.getDate()
 function semaforo(t){
   if(t.estado==='abierto') return {c:'open', txt:'Abierto'};
   if(t.estado==='sin_cierre') return {c:'bad', txt:'Sin cierre'};
+  if(t.estado==='pausa') return {c:'open', txt:'En pausa · corte único al final del día'};
+  if(t.estado==='agrupado') return {c:'ok', txt:'Corte único con el turno siguiente'};
   if(['faltante','sobrante','revisar'].includes(t.estado)) return {c:'bad', txt: t.estado==='faltante' ? 'Faltante '+money(Math.abs(t.dif_total)) : t.estado==='sobrante' ? 'Sobrante '+money(t.dif_total) : 'No cuadró'};
   if(t.errores || t.por_firmar || t.destiempo || t.tarde) return {c:'warn', txt:'Cuadró con detalles'};
   return {c:'ok', txt:'Cuadró'};
@@ -900,7 +904,7 @@ function svgMapaMes(m){
     .sort((a,b) => { const [ca,ta]=a.split('|'), [cb,tb]=b.split('|'); return ca.localeCompare(cb) || (ORDEN_TURNO[ta]??9)-(ORDEN_TURNO[tb]??9); });
   if(!filas.length) return '<p class="sub">Sin turnos en este mes.</p>';
   const W = 660, L = 128, rh = 24, top = 18, cw = (W-L)/N, H = top + filas.length*rh + 4;
-  const col = {cuadrado:'var(--ok)', faltante:'var(--bad)', sobrante:'#C98A1B', revisar:'#C98A1B', sin_cierre:'#2B2D42', abierto:'var(--iris)'};
+  const col = {cuadrado:'var(--ok)', faltante:'var(--bad)', sobrante:'#C98A1B', revisar:'#C98A1B', sin_cierre:'#2B2D42', abierto:'var(--iris)', pausa:'#7FA7BF', agrupado:'#8CC7A1'};
   const idx = {}; for(const t of m.turnos||[]) idx[t.caja+'|'+t.turno+'|'+t.fecha] = t;
   const sr = new Set((m.sin_registro||[]).map(t => t.caja+'|'+t.turno+'|'+t.fecha));
   const hoy = new Date(); const hoyIso = `${hoy.getFullYear()}-${String(hoy.getMonth()+1).padStart(2,'0')}-${String(hoy.getDate()).padStart(2,'0')}`;
@@ -928,6 +932,7 @@ async function panelTablero(){
   try{ mesMapa = sessionStorage.getItem('coe_mapa_mes') || mesMapa; }catch{}
   const [d, rv, falt, mapa] = await Promise.all([rpc('con_tablero_direccion', {p_dias:30}), rpc('con_revision_turnos', {p_dias:30}),
     rpc('con_faltantes', {p_dias:60}), rpc('con_mapa_mes', {p_mes:mesMapa})]);
+  let cuP = []; try{ cuP = await rpc('con_cortes_unicos_pend'); }catch{}
   const opMes = [...Array(12)].map((_,i) => { const h = new Date(); const x = new Date(h.getFullYear(), h.getMonth()-i, 1);
     return {v:`${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}-01`, n:`${MESES_N[x.getMonth()]} ${x.getFullYear()}`}; });
   const faltPend = falt.filter(f => !f.revisado_en);
@@ -945,6 +950,11 @@ async function panelTablero(){
       <div class="kbox ${h.sin_cierre?'bad':''}"><b>${h.sin_cierre||0}</b><span>Sin cierre hoy${h.abiertos?' · '+h.abiertos+' abierto(s)':''}</span></div>
       <div class="kbox ${d.por_firmar?'warn':''}"><b>${d.por_firmar||0}</b><span>Esperan su firma</span></div>
     </div>
+    ${cuP.length ? `<div class="tb-tit"><h2>Corte único · autorizar</h2><span class="sub">${cuP.length} pendiente(s)</span></div>
+      <div class="card">${cuP.map(x => `<div class="resolver"><div><b style="font-size:17px">${fechaCorta(x.fecha).slice(0,5)} · ${esc(x.caja)}</b>
+        <span class="sub" style="display:block">Un solo ticket de eOptics para ${[...(x.incluye||[]), x.turno].map(turnoTxt).join(' + ')} · ${esc(x.responsable||'')}</span>
+        <span class="chip ${x.estado}">${x.estado==='cuadrado'?'Cuadró':ESTADOS[x.estado]+' '+money(Math.abs(x.dif_total))}</span></div>
+        <div class="bts"><button class="btn chico" data-cuaut="${x.id}">Autorizar</button><button class="btn chico sec" data-det="${x.id}">Abrir</button></div></div>`).join('')}</div>` : ''}
     <div class="tb-tit"><h2>Cortes con faltante</h2><span class="sub">${faltPend.length ? faltPend.filter(f=>!f.aclarado_en).length+' sin aclarar · '+money(faltPend.reduce((a,f)=>a+Number(f.monto||0),0)) : 'ninguno pendiente'}</span></div>
     <div class="bloque" style="padding:4px 14px">${falt.length ? falt.slice(0,20).map(f => `
       <div class="resolver" style="${f.revisado_en?'opacity:.55':''}">
@@ -963,7 +973,7 @@ async function panelTablero(){
       <select id="mapaMes" style="width:auto">${opMes.map(o=>`<option value="${o.v}" ${o.v===mesMapa?'selected':''}>${o.n}</option>`).join('')}</select></div>
     <div class="grafica"><div class="mapa">${svgMapaMes(mapa)}</div>
       <div class="leyenda"><span><i style="background:var(--ok)"></i>Cuadró</span><span><i style="background:var(--bad)"></i>Faltante</span>
-        <span><i style="background:#C98A1B"></i>Sobrante / revisar</span><span><i style="background:#2B2D42"></i>Sin cierre</span>
+        <span><i style="background:#C98A1B"></i>Sobrante / revisar</span><span><i style="background:#2B2D42"></i>Sin cierre</span><span><i style="background:#8CC7A1"></i>Corte único</span><span><i style="background:#7FA7BF"></i>En pausa</span>
         <span><i style="background:var(--iris)"></i>Abierto</span><span><i style="border:1.5px dashed var(--muted)"></i>Nadie abrió</span>
         <span><i style="border:2px solid #000"></i>Sin aclarar</span><span>• cerró tarde</span></div>
       <p class="sub" style="margin:4px 0 0">Toque un cuadro para abrir ese turno. Faltantes del mes: ${money((mapa.turnos||[]).filter(t=>t.estado==='faltante').reduce((a,t)=>a+Math.abs(Number(t.dif||0)),0))}.</p></div>
@@ -989,6 +999,7 @@ async function panelTablero(){
     <div class="grafica"><table class="tabla-mini"><tr><th>Caja</th><th>Turnos</th><th>No cuadró</th><th>Sin cierre</th><th>Tarde</th></tr>
       ${(d.por_caja||[]).map(x=>`<tr><td>${esc(x.nombre)}</td><td>${x.turnos}</td><td>${x.no_cuadro}</td><td>${x.sin_cierre}</td><td>${x.tarde}</td></tr>`).join('')}</table></div>`;
   $('#pc').querySelectorAll('[data-det]').forEach(b => b.onclick = () => detalleTurno(b.dataset.det));
+  $('#pc').querySelectorAll('[data-cuaut]').forEach(b => b.onclick = () => ocupado(b, async () => { await rpc('con_autorizar_corte_unico', {p_turno:b.dataset.cuaut}); toast('Corte único autorizado.'); panelTablero(); }));
   $('#pc').querySelectorAll('[data-rev]').forEach(b => b.onclick = () => ocupado(b, async () => {
     if(b.dataset.rev) await rpc('con_revisar_turno', {p_turno:b.dataset.rev}); else await rpc('con_revisar_alerta', {p_alerta:b.dataset.ral});
     b.closest('.resolver').remove(); toast('Marcado como revisado.');
@@ -1105,7 +1116,7 @@ async function vistaAclarar(id, volver){
   let t, evs;
   try{ t = await rpc('con_turno', {p_turno:id}); evs = await rpc('con_lectura', {p_turno:id}); }catch(e){ return toast(e.message,true); }
   const ir = volver || (() => cargar());
-  if(t.estado!=='sin_cierre'){ toast('Ese turno ya está cerrado.'); return ir(); }
+  if(!['sin_cierre','pausa'].includes(t.estado)){ toast('Ese turno ya está cerrado.'); return ir(); }
   const yo = S.estado.usuario, mio = t.usuario_id===yo.id || t.responsable_id===yo.id;
   const visibles = evs.filter(e => !['descartado','gasto','otro'].includes(e.tipo) && e.estado!=='descartado' && e.estado!=='no_aplica');
   const pend = visibles.some(e=>e.estado==='pendiente'), errs = visibles.some(e=>e.estado==='error');
@@ -1126,8 +1137,10 @@ async function vistaAclarar(id, volver){
     <h2>¿Qué pasó?</h2>
     <textarea id="acl" placeholder="Explica por qué no se hizo el corte a tiempo">${esc(nota || t.aclaracion || '')}</textarea>
     ${acciones(`<button class="btn" id="completar" ${eo && !pend && !errs ? '' : 'disabled'}>${pend?'Leyendo comprobantes…':errs?'Resuelve los comprobantes con error':!eo?'Falta el corte de eOptics':'Completar y firmar'}</button>`
-      + (mio && !t.aclarado_en ? '<button class="btn sec" id="firmarA" style="margin-top:8px">Solo enviar explicación</button>' : ''))}`;
+      + (mio && !t.aclarado_en ? '<button class="btn sec" id="firmarA" style="margin-top:8px">Solo enviar explicación</button>' : '')
+      + (!eo ? '<button class="btn sec" id="unirCU" style="margin-top:8px">Fue corte único del día</button>' : ''))}`;
   $('#volver').onclick = () => { clearTimeout(sondeo); ir(); };
+  if($('#unirCU')) $('#unirCU').onclick = () => ocupado($('#unirCU'), () => unirCorteUnico(t.id, ir));
   $('#subA').onchange = async e => { const fs=[...e.target.files]; if(!fs.length) return; toast('Subiendo…'); await subirComprobantes(fs,{turno:id}); vistaAclarar(id, volver); };
   conectarDocs(app, () => vistaAclarar(id, volver));
   $('#completar').onclick = () => ocupado($('#completar'), async () => {
@@ -1219,14 +1232,38 @@ async function vistaTurno(id){
     <div class="card">${evs.length ? evs.map(e=>filaDoc(e,true)).join('') : `<p class="sub" style="margin:0;text-align:center">${t.modo==='deposito_directo' ? 'Al terminar tu turno, sube el corte PARCIAL de eOptics.' : 'Sube cada ticket de depósito al momento, y al final el PDF del corte de eOptics.'}</p>`}</div>
     <div class="card fila-card" id="gasto"><div><b>Gastos de caja chica</b><p class="sub" style="margin:0">${t.gastos.length ? t.gastos.length+' · '+money(t.gastos_total) : 'Ninguno'}</p></div><span class="link">+ Agregar</span></div>
     ${t.gastos.length ? `<div class="card">${t.gastos.map(g=>`<div class="row" ${g.archivo?`data-gasto="${esc(g.archivo)}"`:''}><span>${esc(g.concepto)} <span class="sub">${hora(g.creado)}</span></span><b>${money(g.monto)}</b></div>`).join('')}</div>` : ''}
-    ${acciones('<button class="btn" id="cerrar">Cerrar turno</button>')}`;
+    <div id="cuInfo"></div>
+    ${acciones('<button class="btn" id="cerrar">Cerrar turno</button>' + (t.turno!=='vespertino' ? '<button class="btn sec" id="pausar" style="margin-top:8px">Pausar · haré un solo corte al final del día</button>' : ''))}`;
   $('#volver').onclick = () => { clearTimeout(sondeo); cargar(); };
+  if($('#pausar')) $('#pausar').onclick = () => { clearTimeout(sondeo); pausarTurno(t); };
+  rpc('con_corte_unico_info', {p_turno:t.id}).then(cu => { const el = $('#cuInfo'); if(!el || !cu.turnos?.length) return;
+    el.innerHTML = `<div class="aviso" style="margin-top:12px"><b>Corte único:</b> tu corte de eOptics de este turno también cubre ${cu.turnos.map(x=>turnoTxt(x.turno)).join(', ')} de hoy. Sube <b>un solo ticket de todo el día</b>; el sistema concilia todo junto y lo manda al Dr. para autorización.</div>`; }).catch(()=>{});
   $('#gasto').onclick = () => { clearTimeout(sondeo); modalGasto(t.id); };
   $('#cerrar').onclick = () => { clearTimeout(sondeo); vistaCerrar(t.id); };
   $('#subT').onchange = async e => { const fs=[...e.target.files]; if(!fs.length) return; toast(fs.length>1?'Subiendo '+fs.length+' archivos…':'Subiendo…'); await subirComprobantes(fs,{turno:t.id}); vistaTurno(t.id); };
   app.querySelectorAll('[data-gasto]').forEach(x => x.onclick = () => abrirArchivo(x.dataset.gasto, 'Comprobante de gasto'));
   conectarDocs(app, () => vistaTurno(t.id));
   if(s.pendientes) sondeo = setTimeout(() => { if($('#subT') && document.body.contains($('#subT'))) vistaTurno(t.id); }, 3000);
+}
+
+async function pausarTurno(t){
+  const m = modal(`<h3>Pausar turno</h3>
+    <p class="sub">Usa esto cuando el ticket de eOptics va a salir <b>uno solo para todo el día</b>. Tu turno ${turnoTxt(t.turno)} queda <b>en pausa</b> y se concilia con el corte del último turno. Se avisa al Dr.</p>
+    <p class="sub">Si al final del día no se hace el corte, el sistema lo marca como <b>Sin cierre</b>.</p>
+    <div class="fila" style="margin-top:16px"><button class="btn sec" id="pno">Cancelar</button><button class="btn" id="psi">Pausar con mi PIN</button></div>`);
+  m.querySelector('#pno').onclick = () => { m.remove(); vistaTurno(t.id); };
+  m.querySelector('#psi').onclick = () => ocupado(m.querySelector('#psi'), async () => {
+    const pin = await pedirPin('Pausar turno', 'Queda en pausa hasta el corte único.'); if(!pin) return;
+    const r = await rpc('con_pausar_turno', {p_turno:t.id, p_pin:pin});
+    if(!r.ok) throw new Error(r.error || 'No se pudo pausar.');
+    m.remove(); toast('Turno en pausa. Ya puedes abrir el siguiente.'); cargar();
+  });
+}
+async function unirCorteUnico(id, volver){
+  const pin = await pedirPin('Corte único', 'El ticket de eOptics del turno siguiente de ese día cubrió también este turno. Se manda al Dr. para autorización.'); if(!pin) return;
+  const r = await rpc('con_unir_corte_unico', {p_turno:id, p_pin:pin});
+  if(!r.ok) throw new Error(r.error || 'No se pudo.');
+  toast('Marcado como corte único. Se envió al Dr. para autorización.'); (volver || cargar)();
 }
 
 function modalGasto(turnoId){
@@ -1263,6 +1300,7 @@ function vistaCerrar(id){
   const cargarTurno = async () => {
     st.t = await rpc('con_turno', {p_turno:id});
     st.evs = (await rpc('con_lectura', {p_turno:id})).filter(e => !['gasto','otro'].includes(e.tipo) && e.estado!=='descartado');
+    try{ st.cu = await rpc('con_corte_unico_info', {p_turno:id}); }catch{ st.cu = null; }
   };
   const pintar = async () => {
     clearTimeout(sondeo);
@@ -1312,20 +1350,24 @@ function vistaCerrar(id){
       return;
     }
     // Paso 3: vista previa del resultado y firma
-    const tol = Number(t.tolerancia)||0, ff = totalConteo(st.conteo), g = Number(t.gastos_total)||0;
-    const de = st.directo ? 0 : (s.rd + ff + g) - (Number(t.fondo_inicial_total) + s.pe), dt = s.rv - s.pt, dtr = s.rb - s.ptr, dtot = de+dt+dtr;
+    const cu = st.cu && st.cu.turnos && st.cu.turnos.length ? st.cu : null;
+    if(cu){ s.rd += Number(cu.rd)||0; s.rv += Number(cu.rv)||0; s.rb += Number(cu.rb)||0; }
+    const fi0 = cu && cu.fondo_inicial!=null ? Number(cu.fondo_inicial) : Number(t.fondo_inicial_total);
+    const tol = Number(t.tolerancia)||0, ff = totalConteo(st.conteo), g = (Number(t.gastos_total)||0) + (cu ? Number(cu.gastos)||0 : 0);
+    const de = st.directo ? 0 : (s.rd + ff + g) - (fi0 + s.pe), dt = s.rv - s.pt, dtr = s.rb - s.ptr, dtot = de+dt+dtr;
     const estado = dtot < -tol ? 'faltante' : dtot > tol ? 'sobrante' : Math.max(Math.abs(de),Math.abs(dt),Math.abs(dtr)) > tol ? 'revisar' : 'cuadrado';
     const titulo = {cuadrado:'Cuadra', faltante:'Faltante', sobrante:'Sobrante', revisar:'No cuadra'}[estado];
     app.innerHTML = `
       <div class="cabturno"><h1>Cerrar turno</h1><button class="btn sec chico" id="atras">Atrás</button></div>
       ${pasos(3, st.directo)}
       <div class="resultado ${estado}">${estado==='cuadrado'?ICO.ok:''}<div class="grande">${titulo}</div><div>${estado==='cuadrado'?'Diferencia '+money(0):money(Math.abs(dtot))}</div></div>
+      ${cu ? `<div class="aviso"><b>Corte único del día:</b> este ticket concilia también ${cu.turnos.map(x=>turnoTxt(x.turno)).join(', ')}. Al firmar se envía al Dr. para autorización.</div>` : ''}
       <div class="card">
         <div class="row"><span>Efectivo según eOptics</span><b>${money(s.pe)}</b></div>
         ${st.directo ? `<div class="row"><span>Efectivo</span><b>Depósito directo · se verifica en el cierre del día</b></div>${g?`<div class="row"><span>Gastos de caja chica</span><b>${money(g)}</b></div>`:''}`
         : `<div class="row"><span>Depositado</span><b>${money(s.rd)}</b></div>
         <div class="row"><span>Gastos de caja chica</span><b>${money(g)}</b></div>
-        <div class="row"><span>Fondo inicial → final</span><b>${money(t.fondo_inicial_total)} → ${money(ff)}</b></div>`}
+        <div class="row"><span>Fondo inicial → final</span><b>${money(fi0)} → ${money(ff)}</b></div>`}
         ${(s.ptr||s.rb)?`<div class="row"><span>Transferencias</span><b>${money(s.ptr)} / ${money(s.rb)}</b></div>`:''}
         ${(s.pt||s.rv)?`<div class="row"><span>Tarjeta</span><b>${money(s.pt)} / ${money(s.rv)}</b></div>`:''}</div>
       ${estado!=='cuadrado' ? `<label for="just">Explica la diferencia</label><textarea id="just" placeholder="Qué pasó"></textarea>
@@ -1825,6 +1867,7 @@ function vistaResultado(r, t, just){
     <h1>${pg?'Caja cerrada':'Turno cerrado'}</h1>
     <p class="sub">${esc(t.caja)} · ${pg?'Caja de pagos':'Turno '+turnoTxt(t.turno)}</p>
     <div class="resultado ${r.estado}">${r.estado==='cuadrado'?ICO.ok:''}<div class="grande">${txt}</div></div>
+    ${r.corte_unico ? `<div class="aviso"><b>Corte único:</b> se concilió junto con ${esc(r.corte_unico)}. Se envió al Dr. para autorización.</div>` : ''}
     <div class="aviso ${conDif?'mal':''}"><b>${conDif?'Envía el reporte antes de salir.':'Envía el reporte del cierre.'}</b> Toca el botón verde y elige el grupo <b>Caja COE</b>. El reporte lo genera el sistema; no lo cambies.</div>
     <button class="btn full" id="wa" style="background:#1F8F4E;margin:6px 0 4px">${ICO.wa} Enviar reporte por WhatsApp</button>
     ${pg ? '' : `<button class="btn sec full" id="entregar" style="margin-top:8px">Entregar la caja a otra persona</button>
@@ -2219,7 +2262,7 @@ async function panelAlertas(){
   let grupo = 'rev'; try{ grupo = sessionStorage.getItem('coe_alertas_grupo') || 'rev'; }catch{}
   if(grupo === 'rev') return panelRevision();
   const a = await rpc('con_admin_alertas', {p_limite:200});
-  const nom = {prueba:'Mensaje de prueba', diferencia:'Diferencia en cierre', fondo_apertura:'Fondo no coincide', turno_sin_cerrar:'Turno sin cerrar', turno_sin_registro:'Turno sin registro', ingreso_por_confirmar:'Ingreso por confirmar', ingreso_rechazado:'Ingreso no reconocido', pago_anulado:'Pago anulado', cierre_automatico:'Cierre automático', cierre_pendiente:'Cerrado por supervisión', captura_manual:'Captura a mano por validar', captura_rechazada:'Comprobante no aprobado', fecha_distinta:'Comprobante a destiempo', cierre_tardio:'Corte completado tarde', cierre_dia_tardio:'Cierre del día tardío', aclaracion:'Aclaración de cajera', aclaracion_faltante:'Aclaración de faltante (Contabilidad)'};
+  const nom = {prueba:'Mensaje de prueba', diferencia:'Diferencia en cierre', fondo_apertura:'Fondo no coincide', turno_sin_cerrar:'Turno sin cerrar', turno_sin_registro:'Turno sin registro', ingreso_por_confirmar:'Ingreso por confirmar', ingreso_rechazado:'Ingreso no reconocido', pago_anulado:'Pago anulado', cierre_automatico:'Cierre automático', cierre_pendiente:'Cerrado por supervisión', captura_manual:'Captura a mano por validar', captura_rechazada:'Comprobante no aprobado', fecha_distinta:'Comprobante a destiempo', cierre_tardio:'Corte completado tarde', cierre_dia_tardio:'Cierre del día tardío', aclaracion:'Aclaración de cajera', aclaracion_faltante:'Aclaración de faltante (Contabilidad)', corte_unico:'Corte único · autorizar', turno_en_pausa:'Turno en pausa (corte único)'};
   const pri = a.filter(x => ALERTA_PRIORITARIA.has(x.tipo)), sec = a.filter(x => !ALERTA_PRIORITARIA.has(x.tipo));
   const lista = xs => xs.map(x => `<div class="item" ${x.turno_id?`data-det="${x.turno_id}"`:''}>
       <div class="t"><b><span class="chip ${ALERTA_PRIORITARIA.has(x.tipo)?'faltante':'revisar'}">${ALERTA_PRIORITARIA.has(x.tipo)?'Prioritaria':'Operación'}</span> ${nom[x.tipo]||esc(x.tipo)}</b><span>${esc(x.mensaje)}</span></div>
