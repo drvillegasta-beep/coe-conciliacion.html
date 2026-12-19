@@ -253,6 +253,10 @@ table.desglose td:last-child{text-align:right;font-variant-numeric:tabular-nums}
 .resolver:first-child{border-top:0}
 .resolver .tx{flex:1;min-width:0} .resolver .sug{font-size:13px;color:var(--iris);font-weight:600;margin-top:4px}
 .resolver .bts{display:flex;flex-direction:column;gap:6px}
+.mapa{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.mapa svg{min-width:760px}
+.mapa text{font-size:12px}
+.clamp3{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .sugs li{margin:8px 0} .sugs .pr{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;margin-right:6px}
 .pr.alta{color:var(--bad)} .pr.media{color:var(--warn)} .pr.baja{color:var(--ok)}
 .hoja-mes .enc{display:flex;align-items:center;gap:14px;border-bottom:2px solid var(--iris);padding-bottom:10px;margin-bottom:10px}
@@ -282,7 +286,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 </script>
 <script>
 // ===================== Configuración =====================
-const VERSION = 'v3.14 · 16 dic 2026';
+const VERSION = 'v3.16 · 19 dic 2026';
 const SUPABASE_URL  = 'https://ckjkdenwqicdjvodflba.supabase.co';
 const SUPABASE_ANON = 'sb_publishable_6kfSTYsmi2KxAeX0AMwymQ_dWPTAxYz';
 const BUCKET = 'con-evidencias';
@@ -577,8 +581,8 @@ async function cargar(){
     if(sup){ vistaPanel('hoy'); return detalleTurno(id); }
     toast('Ese enlace es para supervisión.', true);
   }
-  vistaInicio();
-  revisarPendientes(false);
+  if(rol==='admin'){ vistaPanel('tablero'); }
+  else { vistaInicio(); revisarPendientes(false); }
   if(S.irPago){ const id = S.irPago; S.irPago = null; history.replaceState(null, '', location.pathname); verPago(id); }
 }
 
@@ -720,6 +724,7 @@ function vistaInicio(){
   const dia = (S.estado.cierre_dia||[]);
   app.innerHTML = `
     <h1>Hola, ${esc(nombre.charAt(0)+nombre.slice(1).toLowerCase())}</h1>
+    <div id="miPendientes"></div>
     <p class="sub">Elige tu caja</p>
     <div id="pendBanner"></div>
     ${cajas.length ? cajas.map(c => {
@@ -769,9 +774,9 @@ function pasosTurno(t){
   return `<div class="pasos">${p.join('')}</div>`;
 }
 function textoFalta(t){
+  if(t.accion==='aclarar_faltante') return 'El corte no cuadró. Explica qué pasó; tu aclaración le llega a Contabilidad.';
   if(t.estado==='abierto') return t.eoptics ? 'Turno en curso. Cuando termines, haz el cierre.' : 'Turno en curso. Falta subir el corte de eOptics.';
-  if(t.estado==='sin_cierre') return t.eoptics ? 'Ya tiene corte de eOptics: entra y firma para completar.' : 'No se hizo el corte. Arrastra aquí el corte de eOptics y los depósitos de ese turno.';
-  if(t.accion==='enterado') return 'El corte no cuadró. Revisa y firma que estás enterada.';
+  if(t.estado==='sin_cierre') return t.eoptics ? 'Ya tiene corte de eOptics: entra, escribe el motivo y firma para completar.' : 'No se hizo el corte. Escribe el motivo y, si puedes, sube el corte de eOptics de ese turno.';
   if(t.errores) return 'Hay comprobantes que no se pudieron leer.';
   return '';
 }
@@ -783,7 +788,16 @@ async function pintarMiTablero(){
   const hoy = d.hoy;
   const dias = [...Array(7)].map((_,i) => sumarDias(hoy, i-6));
   const porDia = f => ts.filter(t => t.fecha===f).sort((a,b) => String(a.abierto_en).localeCompare(String(b.abierto_en)));
-  const falta = ts.filter(t => t.accion || t.errores).sort((a,b) => (a.estado==='abierto')-(b.estado==='abierto') || String(b.fecha).localeCompare(a.fecha));
+  const falta = ts.filter(t => t.estado!=='abierto' && ((t.estado==='sin_cierre' && !t.aclarado) || t.accion==='aclarar_faltante' || t.errores)).sort((a,b) => String(a.fecha).localeCompare(b.fecha));
+  const top = $('#miPendientes');
+  if(top) top.innerHTML = falta.length ? `
+    <div class="aviso ojo" style="margin-top:6px"><b>Antes de abrir turno: tienes ${falta.length} ${falta.length===1?'pendiente':'pendientes'}</b><br>
+      <span class="sub">Los cortes sin cierre necesitan motivo y los faltantes, aclaración para Contabilidad. La Dirección recibe aviso cada día hasta que se resuelvan.</span></div>
+    ${falta.map(t => { const s = semaforo(t);
+      return `<div class="tfila ${s.c}" data-tt="${t.id}">
+        <div class="tx"><b>${esc(t.caja)} · ${NOMBRE_TURNO[t.turno]} ${fechaCorta(t.fecha).slice(0,5)} <span class="chip ${t.estado}">${s.txt}</span></b>
+          <span>${textoFalta(t)}</span>${pasosTurno(t)}</div>
+        <button class="btn chico" data-ir="${t.id}">${t.estado==='sin_cierre'?'Dar motivo':t.accion==='aclarar_faltante'?'Aclarar':'Ver'}</button></div>`; }).join('')}` : '';
   const destino = ts.find(t => t.estado==='abierto') || ts.find(t => t.estado==='sin_cierre');
   const bien = ts.filter(t => t.fecha>=dias[0] && semaforo(t).c==='ok').length, total = ts.filter(t => t.fecha>=dias[0]).length;
   cont.innerHTML = `
@@ -800,20 +814,14 @@ async function pintarMiTablero(){
       ${destino ? `<small>PDF de eOptics, fotos de depósitos, vouchers y transferencias. El sistema los lee y acomoda cada uno en el turno de su fecha.</small>` : ''}
     </div>
     <input type="file" id="zonaArchivo" accept="image/*,application/pdf" multiple hidden>
-    ${falta.length ? `<div class="tb-tit"><h2>Te falta</h2><span class="sub">${falta.length}</span></div>
-      ${falta.map(t => { const s = semaforo(t);
-        return `<div class="tfila ${s.c}" data-tt="${t.id}">
-          <div class="tx"><b>${esc(t.caja)} · ${NOMBRE_TURNO[t.turno]} ${fechaCorta(t.fecha).slice(0,5)} <span class="chip ${t.estado}">${s.txt}</span></b>
-            <span>${textoFalta(t)}</span>${pasosTurno(t)}</div>
-          <button class="btn chico" data-ir="${t.id}">${t.estado==='abierto'?'Continuar':t.estado==='sin_cierre'?'Completar':t.accion==='enterado'?'Firmar':'Ver'}</button></div>`; }).join('')}`
-      : `<div class="aviso" style="margin-top:12px">${ICO.ok.replace('width="40" height="40"','width="22" height="22"')} Todo al día. ¡Bien!</div>`}`;
+    ${falta.length ? '' : `<div class="aviso" style="margin-top:12px">${ICO.ok.replace('width="40" height="40"','width="22" height="22"')} Todo al día. ¡Bien!</div>`}`;
   const irA = id => { const t = ts.find(x => x.id===id); if(!t) return;
     if(t.estado==='abierto') return vistaTurno(t.id);
     if(t.estado==='sin_cierre') return vistaAclarar(t.id, () => cargar());
-    if(t.accion==='enterado') return firmarEnterado(t);
+    if(t.accion==='aclarar_faltante') return aclararFaltante(t);
     toast(`${t.caja} · ${NOMBRE_TURNO[t.turno]} ${fechaCorta(t.fecha)}: ${semaforo(t).txt}.`); };
-  cont.querySelectorAll('[data-ir]').forEach(b => b.onclick = e => { e.stopPropagation(); irA(b.dataset.ir); });
-  cont.querySelectorAll('.tile[data-tt]').forEach(b => b.onclick = () => irA(b.dataset.tt));
+  app.querySelectorAll('[data-ir]').forEach(b => b.onclick = e => { e.stopPropagation(); irA(b.dataset.ir); });
+  app.querySelectorAll('.tile[data-tt]').forEach(b => b.onclick = () => irA(b.dataset.tt));
   const subirA = async (t, files) => {
     if(!['abierto','sin_cierre'].includes(t.estado)) return toast('Ese turno ya está cerrado. Súbelo en tu turno abierto y el sistema lo acomoda.', true);
     files = [...files].filter(f => /^image\/|application\/pdf/.test(f.type) || /\.(pdf|jpe?g|png|heic|webp)$/i.test(f.name));
@@ -829,7 +837,7 @@ async function pintarMiTablero(){
     el.addEventListener('dragleave', () => el.classList.remove('sobre'));
     el.addEventListener('drop', e => { e.preventDefault(); el.classList.remove('sobre'); const t = getT(); if(t && e.dataTransfer?.files?.length) subirA(t, e.dataTransfer.files); });
   };
-  cont.querySelectorAll('[data-tt]').forEach(el => soltable(el, () => ts.find(x => x.id===el.dataset.tt && ['abierto','sin_cierre'].includes(x.estado))));
+  app.querySelectorAll('[data-tt]').forEach(el => soltable(el, () => ts.find(x => x.id===el.dataset.tt && ['abierto','sin_cierre'].includes(x.estado))));
   const zona = $('#zonaSoltar');
   if(destino){
     soltable(zona, () => destino);
@@ -884,8 +892,45 @@ function svgBarrasH(filas, campos){
   });
   return s + '</svg>';
 }
+// Mapa del mes: días en X, caja·turno en Y, color = estado
+const ORDEN_TURNO = {matutino:0, comida:1, vespertino:2};
+function svgMapaMes(m){
+  const [y, mo] = String(m.desde).split('-').map(Number), N = new Date(y, mo, 0).getDate();
+  const filas = [...new Set([...(m.turnos||[]), ...(m.sin_registro||[])].map(t => t.caja+'|'+t.turno))]
+    .sort((a,b) => { const [ca,ta]=a.split('|'), [cb,tb]=b.split('|'); return ca.localeCompare(cb) || (ORDEN_TURNO[ta]??9)-(ORDEN_TURNO[tb]??9); });
+  if(!filas.length) return '<p class="sub">Sin turnos en este mes.</p>';
+  const W = 660, L = 128, rh = 24, top = 18, cw = (W-L)/N, H = top + filas.length*rh + 4;
+  const col = {cuadrado:'var(--ok)', faltante:'var(--bad)', sobrante:'#C98A1B', revisar:'#C98A1B', sin_cierre:'#2B2D42', abierto:'var(--iris)'};
+  const idx = {}; for(const t of m.turnos||[]) idx[t.caja+'|'+t.turno+'|'+t.fecha] = t;
+  const sr = new Set((m.sin_registro||[]).map(t => t.caja+'|'+t.turno+'|'+t.fecha));
+  const hoy = new Date(); const hoyIso = `${hoy.getFullYear()}-${String(hoy.getMonth()+1).padStart(2,'0')}-${String(hoy.getDate()).padStart(2,'0')}`;
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Turnos del mes por día y estado">`;
+  for(let d=1; d<=N; d++){ const x = L + (d-1)*cw;
+    const fd = `${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`; const dow = new Date(y, mo-1, d).getDay();
+    if(d===1 || d%5===0 || d===N || fd===hoyIso) s += `<text x="${x+cw/2}" y="12" text-anchor="middle" style="${fd===hoyIso?'fill:var(--iris);font-weight:800':''}">${d}</text>`;
+    if(dow===0) s += `<rect x="${x}" y="${top}" width="${cw}" height="${filas.length*rh}" fill="var(--line)" opacity=".35"/>`; }
+  filas.forEach((f,i) => { const [caja, turno] = f.split('|'), yy = top + i*rh;
+    s += `<text x="0" y="${yy+16}" style="fill:var(--ink);font-weight:600">${esc(caja.slice(0,13))} · ${ABREV_TURNO[turno]||turno}</text>`;
+    for(let d=1; d<=N; d++){ const fd = `${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`, x = L + (d-1)*cw + 1, w = Math.max(2, cw-2);
+      const t = idx[f+'|'+fd];
+      if(t){ const tit = `${fechaCorta(fd).slice(0,5)} ${caja} ${NOMBRE_TURNO[turno]}: ${t.estado==='faltante'?'faltante '+money(Math.abs(t.dif)):t.estado==='sin_cierre'?'sin cierre':ESTADOS[t.estado]||t.estado}${t.responsable?' · '+t.responsable:''}`;
+        s += `<rect class="celda" data-det="${t.id}" x="${x}" y="${yy+2}" width="${w}" height="${rh-4}" rx="3" fill="${col[t.estado]||'var(--muted)'}" style="cursor:pointer"><title>${esc(tit)}</title></rect>`;
+        if(t.tarde) s += `<circle cx="${x+w/2}" cy="${yy+rh/2}" r="2.5" fill="#fff"/>`;
+        if(['faltante','sin_cierre'].includes(t.estado) && !t.aclarado && !t.revisado) s += `<rect x="${x}" y="${yy+2}" width="${w}" height="${rh-4}" rx="3" fill="none" stroke="#000" stroke-width="1.5" pointer-events="none"/>`;
+      } else if(sr.has(f+'|'+fd)) s += `<rect x="${x}" y="${yy+2}" width="${w}" height="${rh-4}" rx="3" fill="none" stroke="var(--muted)" stroke-dasharray="2 2"><title>${fechaCorta(fd).slice(0,5)} ${esc(caja)} ${NOMBRE_TURNO[turno]}: nadie abrió el turno</title></rect>`;
+      else s += `<rect x="${x}" y="${yy+2}" width="${w}" height="${rh-4}" rx="3" fill="var(--line)" opacity=".45"/>`;
+    }
+  });
+  return s + '</svg>';
+}
 async function panelTablero(){
-  const [d, rv] = await Promise.all([rpc('con_tablero_direccion', {p_dias:30}), rpc('con_revision_turnos', {p_dias:30})]);
+  let mesMapa; { const h = new Date(); mesMapa = `${h.getFullYear()}-${String(h.getMonth()+1).padStart(2,'0')}-01`; }
+  try{ mesMapa = sessionStorage.getItem('coe_mapa_mes') || mesMapa; }catch{}
+  const [d, rv, falt, mapa] = await Promise.all([rpc('con_tablero_direccion', {p_dias:30}), rpc('con_revision_turnos', {p_dias:30}),
+    rpc('con_faltantes', {p_dias:60}), rpc('con_mapa_mes', {p_mes:mesMapa})]);
+  const opMes = [...Array(12)].map((_,i) => { const h = new Date(); const x = new Date(h.getFullYear(), h.getMonth()-i, 1);
+    return {v:`${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}-01`, n:`${MESES_N[x.getMonth()]} ${x.getFullYear()}`}; });
+  const faltPend = falt.filter(f => !f.revisado_en);
   const h = d.hoy || {};
   const todos = (rv.turnos||[]).filter(x => x.nivel!=='ok' && !x.revisado_en);
   const sinReg = todos.filter(x => x.estado==='sin_registro');
@@ -900,6 +945,28 @@ async function panelTablero(){
       <div class="kbox ${h.sin_cierre?'bad':''}"><b>${h.sin_cierre||0}</b><span>Sin cierre hoy${h.abiertos?' · '+h.abiertos+' abierto(s)':''}</span></div>
       <div class="kbox ${d.por_firmar?'warn':''}"><b>${d.por_firmar||0}</b><span>Esperan su firma</span></div>
     </div>
+    <div class="tb-tit"><h2>Cortes con faltante</h2><span class="sub">${faltPend.length ? faltPend.filter(f=>!f.aclarado_en).length+' sin aclarar · '+money(faltPend.reduce((a,f)=>a+Number(f.monto||0),0)) : 'ninguno pendiente'}</span></div>
+    <div class="bloque" style="padding:4px 14px">${falt.length ? falt.slice(0,20).map(f => `
+      <div class="resolver" style="${f.revisado_en?'opacity:.55':''}">
+        <div class="tx"><b style="font-size:22px;color:${f.estado==='faltante'?'var(--bad)':'var(--warn)'}">${f.estado==='faltante'?'−':'+'}${money(f.monto)}</b>
+          <b style="display:block">${fechaCorta(f.fecha).slice(0,5)} · ${NOMBRE_TURNO[f.turno]} · ${esc(f.caja)}</b>
+          <span class="sub" style="display:block">Responsable: <b>${esc(f.responsable)}</b></span>
+          <div style="margin-top:4px">${f.revisado_en ? `<span class="chip cuadrado">Revisado por ${esc(String(f.revisado_por||'').split(' ')[0])}</span>`
+            : f.aclarado_en ? `<span class="chip revisar">${f.contabilidad_avisada_en?'Aclarado · Contabilidad avisada':'Aclarado'}</span>`
+            : `<span class="chip faltante">Sin aclarar · ${f.dias} día(s)</span>`}</div>
+          ${f.aclaracion ? `<span class="sub clamp3" style="margin-top:4px"><b>Aclaración:</b> ${esc(f.aclaracion)}</span>`
+            : f.justificacion ? `<span class="sub clamp3" style="margin-top:4px"><b>Al cerrar dijo:</b> ${esc(f.justificacion)}</span>` : ''}</div>
+        <div class="bts"><button class="btn chico" data-det="${f.id}">Abrir</button>
+          ${f.revisado_en ? '' : `<button class="btn chico sec" data-rev="${f.id}" data-ral="">Revisado</button>`}</div></div>`).join('')
+      : '<div class="vacio-msg">Sin faltantes en los últimos 60 días.</div>'}</div>
+    <div class="tb-tit"><h2>Turnos del mes</h2>
+      <select id="mapaMes" style="width:auto">${opMes.map(o=>`<option value="${o.v}" ${o.v===mesMapa?'selected':''}>${o.n}</option>`).join('')}</select></div>
+    <div class="grafica"><div class="mapa">${svgMapaMes(mapa)}</div>
+      <div class="leyenda"><span><i style="background:var(--ok)"></i>Cuadró</span><span><i style="background:var(--bad)"></i>Faltante</span>
+        <span><i style="background:#C98A1B"></i>Sobrante / revisar</span><span><i style="background:#2B2D42"></i>Sin cierre</span>
+        <span><i style="background:var(--iris)"></i>Abierto</span><span><i style="border:1.5px dashed var(--muted)"></i>Nadie abrió</span>
+        <span><i style="border:2px solid #000"></i>Sin aclarar</span><span>• cerró tarde</span></div>
+      <p class="sub" style="margin:4px 0 0">Toque un cuadro para abrir ese turno. Faltantes del mes: ${money((mapa.turnos||[]).filter(t=>t.estado==='faltante').reduce((a,t)=>a+Math.abs(Number(t.dif||0)),0))}.</p></div>
     <div class="tb-tit"><h2>Por resolver</h2><span class="sub">${res.length ? `${pri} prioritario(s) · ${res.length-pri} moderado(s)` : 'nada pendiente'}</span></div>
     ${sinReg.length ? `<div class="aviso" style="display:flex;gap:10px;align-items:center;margin-top:10px"><div style="flex:1"><b>${sinReg.length} turno(s) que nadie abrió</b>
       <span class="sub" style="display:block">${[...new Set(sinReg.map(x=>x.caja))].map(esc).join(', ')}. Si esas cajas no trabajaron, márquelos revisados.</span></div>
@@ -913,10 +980,7 @@ async function panelTablero(){
           <button class="btn chico sec" data-rev="${x.id||''}" data-ral="${x.alerta||''}">Revisado</button></div></div>`).join('')
       + (res.length>25 ? `<p class="sub">Y ${res.length-25} más en Alertas → Revisión de turnos.</p>` : '')
       : `<div class="vacio-msg">Todo revisado.</div>`}</div>
-    <div class="tb-tit"><h2>Últimos 30 días</h2><span class="sub">faltantes ${money(falt30)}</span></div>
-    <div class="grafica">${svgBarrasDias(d.dias||[])}
-      <div class="leyenda"><span><i style="background:var(--ok)"></i>Cuadró</span><span><i style="background:var(--bad)"></i>No cuadró</span>
-        <span><i style="background:#7A1F14"></i>Sin cierre</span><span><i style="background:#C98A1B;border-radius:50%"></i>Cerró tarde</span></div></div>
+
     <div class="tb-tit"><h2>Por cajera</h2></div>
     <div class="grafica">${svgBarrasH((d.por_cajera||[]).filter(x=>x.problemas>0), [['no_cuadro','var(--bad)','No cuadró'],['sin_cierre','#7A1F14','Sin cierre'],['tarde','#C98A1B','Tarde']]) || '<p class="sub">Sin eventualidades.</p>'}
       <table class="tabla-mini" style="margin-top:8px"><tr><th>Cajera</th><th>Turnos</th><th>No cuadró</th><th>Sin cierre</th><th>Tarde</th><th>Faltante</th></tr>
@@ -929,6 +993,7 @@ async function panelTablero(){
     if(b.dataset.rev) await rpc('con_revisar_turno', {p_turno:b.dataset.rev}); else await rpc('con_revisar_alerta', {p_alerta:b.dataset.ral});
     b.closest('.resolver').remove(); toast('Marcado como revisado.');
   }));
+  $('#mapaMes').onchange = e => { try{ sessionStorage.setItem('coe_mapa_mes', e.target.value); }catch{} panelTablero(); };
   if($('#sinRegOk')) $('#sinRegOk').onclick = () => ocupado($('#sinRegOk'), async () => {
     for(const x of sinReg) if(x.alerta) await rpc('con_revisar_alerta', {p_alerta:x.alerta});
     toast('Marcados como revisados.'); panelTablero();
@@ -987,7 +1052,7 @@ async function panelMensual(){
 async function revisarPendientes(forzar){
   let ps; try{ ps = await rpc('con_mis_pendientes'); }catch{ return; }
   const ban = $('#pendBanner');
-  if(ban) ban.innerHTML = ps.length ? `<button class="aviso ojo full-btn" id="verPend">${ICO.alerta}<span><b>Tienes ${ps.length} ${ps.length===1?'corte pendiente':'cortes pendientes'}</b><br>Toca para atender</span></button>` : '';
+  if(ban) ban.innerHTML = ps.length && !$('#miPendientes') ? `<button class="aviso ojo full-btn" id="verPend">${ICO.alerta}<span><b>Tienes ${ps.length} ${ps.length===1?'corte pendiente':'cortes pendientes'}</b><br>Toca para atender</span></button>` : '';
   if($('#verPend')) $('#verPend').onclick = () => revisarPendientes(true);
   if(!ps.length || (!forzar && sessionStorage.getItem('pend_visto'))) return;
   const m = modal(`
@@ -996,12 +1061,30 @@ async function revisarPendientes(forzar){
     ${ps.map(p => `<div class="pend">
       <div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(p.caja)} · ${NOMBRE_TURNO[p.turno]} ${fechaCorta(p.fecha).slice(0,5)}</b>
         <span class="chip ${p.estado==='sin_cierre'?'sin_cierre':p.estado}">${p.estado==='sin_cierre'?'Sin cierre':ESTADOS[p.estado]+(p.dif_total?' '+money(Math.abs(p.dif_total)):'')}</span></div>
-      <p class="sub" style="margin:4px 0 10px">${p.accion==='aclarar' ? 'El turno no se cerró. Explica qué pasó y sube los comprobantes que falten.' : 'El corte cerró con diferencia. Revisa y firma que estás enterada.'}</p>
-      <button class="btn ${p.accion==='aclarar'?'':'sec'} full" data-p="${p.id}" data-acc="${p.accion}">${p.accion==='aclarar'?'Aclarar':'Ver y firmar'}</button></div>`).join('')}
+      <p class="sub" style="margin:4px 0 10px">${p.accion==='aclarar' ? 'El turno no se cerró. Escribe el motivo y sube los comprobantes que falten.' : 'El corte no cuadró. Explica qué pasó; tu aclaración le llega a Contabilidad.'}</p>
+      <button class="btn full" data-p="${p.id}" data-acc="${p.accion}">${p.accion==='aclarar'?'Dar motivo y completar':'Aclarar diferencia'}</button></div>`).join('')}
     <button class="btn sec full" id="pcont" style="margin-top:14px;background:transparent;border:1.5px solid var(--line);color:var(--ink)">Continuar a mi turno</button>`);
   m.querySelector('#pcont').onclick = () => { sessionStorage.setItem('pend_visto','1'); m.remove(); };
   m.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { m.remove(); sessionStorage.setItem('pend_visto','1');
-    b.dataset.acc==='aclarar' ? vistaAclarar(b.dataset.p) : firmarEnterado(ps.find(x=>x.id===b.dataset.p)); });
+    b.dataset.acc==='aclarar' ? vistaAclarar(b.dataset.p) : aclararFaltante(ps.find(x=>x.id===b.dataset.p)); });
+}
+async function aclararFaltante(p){
+  let t; try{ t = await rpc('con_turno', {p_turno:p.id}); }catch(e){ return toast(e.message,true); }
+  const m = modal(`<h3>${esc(t.caja)} · ${NOMBRE_TURNO[t.turno]} ${fechaCorta(t.fecha)}</h3>
+    <div class="resultado ${t.estado}" style="padding:16px"><div class="grande" style="font-size:30px">${ESTADOS[t.estado]} ${money(Math.abs(t.dif_total))}</div></div>
+    ${t.justificacion?`<div class="aviso ojo"><b>Lo que escribiste al cerrar:</b> ${esc(t.justificacion)}</div>`:''}
+    <label for="aclT">¿Qué pasó con la diferencia?</label>
+    <textarea id="aclT" rows="4" placeholder="Ejemplo: se registró una devolución como efectivo y era transferencia de la venta 48466."></textarea>
+    <p class="sub">Tu aclaración le llega a <b>Contabilidad</b> y a la Dirección. Si la Dirección lo autoriza, la diferencia podrá descontarse de tu nómina conforme al reglamento.</p>
+    <div class="fila" style="margin-top:14px"><button class="btn sec" id="eno">Después</button><button class="btn" id="esi">Firmar y enviar</button></div>`);
+  m.querySelector('#eno').onclick = () => m.remove();
+  m.querySelector('#esi').onclick = () => ocupado(m.querySelector('#esi'), async () => {
+    const tx = m.querySelector('#aclT').value.trim();
+    if(tx.length < 10) throw new Error('Explica con detalle qué pasó.');
+    const pin = await pedirPin('Firmar aclaración'); if(!pin) return;
+    const r = await rpc('con_aclarar_faltante', {p_turno:p.id, p_texto:tx, p_pin:pin}); if(!r.ok) throw new Error(r.error);
+    m.remove(); toast('Aclaración enviada a Contabilidad.'); revisarPendientes(false); pintarMiTablero();
+  });
 }
 async function firmarEnterado(p){
   let t; try{ t = await rpc('con_turno', {p_turno:p.id}); }catch(e){ return toast(e.message,true); }
@@ -2136,7 +2219,7 @@ async function panelAlertas(){
   let grupo = 'rev'; try{ grupo = sessionStorage.getItem('coe_alertas_grupo') || 'rev'; }catch{}
   if(grupo === 'rev') return panelRevision();
   const a = await rpc('con_admin_alertas', {p_limite:200});
-  const nom = {prueba:'Mensaje de prueba', diferencia:'Diferencia en cierre', fondo_apertura:'Fondo no coincide', turno_sin_cerrar:'Turno sin cerrar', turno_sin_registro:'Turno sin registro', ingreso_por_confirmar:'Ingreso por confirmar', ingreso_rechazado:'Ingreso no reconocido', pago_anulado:'Pago anulado', cierre_automatico:'Cierre automático', cierre_pendiente:'Cerrado por supervisión', captura_manual:'Captura a mano por validar', captura_rechazada:'Comprobante no aprobado', fecha_distinta:'Comprobante a destiempo', cierre_tardio:'Corte completado tarde', cierre_dia_tardio:'Cierre del día tardío', aclaracion:'Aclaración de cajera'};
+  const nom = {prueba:'Mensaje de prueba', diferencia:'Diferencia en cierre', fondo_apertura:'Fondo no coincide', turno_sin_cerrar:'Turno sin cerrar', turno_sin_registro:'Turno sin registro', ingreso_por_confirmar:'Ingreso por confirmar', ingreso_rechazado:'Ingreso no reconocido', pago_anulado:'Pago anulado', cierre_automatico:'Cierre automático', cierre_pendiente:'Cerrado por supervisión', captura_manual:'Captura a mano por validar', captura_rechazada:'Comprobante no aprobado', fecha_distinta:'Comprobante a destiempo', cierre_tardio:'Corte completado tarde', cierre_dia_tardio:'Cierre del día tardío', aclaracion:'Aclaración de cajera', aclaracion_faltante:'Aclaración de faltante (Contabilidad)'};
   const pri = a.filter(x => ALERTA_PRIORITARIA.has(x.tipo)), sec = a.filter(x => !ALERTA_PRIORITARIA.has(x.tipo));
   const lista = xs => xs.map(x => `<div class="item" ${x.turno_id?`data-det="${x.turno_id}"`:''}>
       <div class="t"><b><span class="chip ${ALERTA_PRIORITARIA.has(x.tipo)?'faltante':'revisar'}">${ALERTA_PRIORITARIA.has(x.tipo)?'Prioritaria':'Operación'}</span> ${nom[x.tipo]||esc(x.tipo)}</b><span>${esc(x.mensaje)}</span></div>
