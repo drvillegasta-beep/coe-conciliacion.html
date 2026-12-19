@@ -395,7 +395,7 @@ const LECT={};
   const val=(T,label)=>{const m=new RegExp('(?:^|[\\s])'+label+'\\s*:\\s*([^\\n]*?)'+STOP,'i').exec(T);return m?m[1].trim():''};
   const money=s=>{const n=parseFloat(String(s||'').replace(/[$,\s]/g,''));return isNaN(n)?null:n};
   const fecha=s=>{const m=/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/.exec(s||'');if(!m)return '';let y=+m[3];if(y<100)y+=2000;return `${y}-${String(m[2]).padStart(2,'0')}-${String(m[1]).padStart(2,'0')}`};
-  const tel=s=>{const m=/(\d{10})/.exec(String(s||'').replace(/[\s-]/g,''));return m?m[1]:''};
+  const tel=s=>{const x=String(s||'').replace(/[\s-]/g,'');const m=/(\d{10})/.exec(x);if(m)return m[1];const k=/(\d{5,})/.exec(x);return k?k[1]:''};
   const forma=s=>/transf|spei/i.test(s)?'Transferencia':/efect/i.test(s)?'Efectivo':/tarj|cr[eé]d|d[eé]b|visa|master|amex/i.test(s)?'Tarjeta':(s||'').trim();
   const titulo=s=>String(s||'').toLowerCase().replace(/(^|\s)\S/g,c=>c.toUpperCase());
   const tipoDe=(tipo,tipoLente)=>{const x=(tipoLente+' '+tipo).toUpperCase();if(/PROGRES|MULTIFOC/.test(x))return 'Progresivo';if(/BIFOC|FLAT/.test(x))return 'Bifocal';if(/CONTACTO|BLANDO|R[IÍ]GIDO|GAS ?PERM|\bRGP\b|ESCLERAL/.test(x))return 'Lente de contacto';return 'Monofocal'};
@@ -407,7 +407,7 @@ const LECT={};
     let m=/Venta\s*:\s*-?\s*(\d{3,8})/i.exec(T); if(m) r.venta=m[1];
     const fe=val(T,'Fecha de Entrega'); if(fe) r.fecha_entrega=fecha(fe);
     m=/Paciente\s*:\s*([^\n]+)/i.exec(T); if(m) r.paciente=m[1].trim().replace(/\s{2,}.*/,'');
-    m=/Tel\s*:\s*([\d ,-]{10,})/i.exec(T); if(m) r.telefono=tel(m[1]);
+    m=/Tel\s*:\s*([\d ,-]{5,})/i.exec(T); if(m) r.telefono=tel(m[1]);
     const tl=val(T,'Tipo Lente'); if(tl) r.tipo_lente=tl;
     const mat=val(T,'Material'); if(mat) r.material=mat;
     m=/Total Lentes\s*:?\s*\$\s*([\d,]+\.\d{2})/i.exec(T); if(m) r.total_lentes=money(m[1]);
@@ -1082,7 +1082,7 @@ async function expSave(btn){
   const ex=EX.editar&&p?p.examenes.find(x=>x.id===EX.editar):null;
   if(!v('x-nom'))errs.push('Escriba el nombre del paciente.');
   if(!v('x-nac'))errs.push('Capture la fecha de nacimiento; con ella se calcula la edad.');
-  const telx=v('x-tel').replace(/\D/g,''); if(telx&&!/^\d{10}$/.test(telx))errs.push('El WhatsApp debe tener 10 dígitos.');
+  const telx=v('x-tel').replace(/\D/g,''); const telMal=!/^\d{10}$/.test(telx);
   const soloLC=document.getElementById('x-lcon').checked;
   ['od','oi'].forEach(e=>{const E=e.toUpperCase();
     if(!v(`x-${e}-scl`))errs.push(`Falta agudeza visual sin corrección de lejos ${E}.`);
@@ -1104,7 +1104,7 @@ async function expSave(btn){
   const bloquean=errs.filter(x=>duro(x)||!EX.na);
   if(bloquean.length){box.innerHTML=errs.map(x=>`<div class="alert ${duro(x)||!EX.na?'bad':'warn'}">${duro(x)||!EX.na?'✕':'–'} ${esc(x)}</div>`).join('')
     +(errs.some(x=>!duro(x))?`<label class="switch alert warn" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="x-na" ${EX.na?'checked':''}> <span><b>No aplica</b> · no tenemos estos datos; guardar sin ellos y completarlos después.</span></label>`:'');box.scrollIntoView({block:'center'});return}
-  if(!telx&&!EX.sinTel){box.innerHTML=`<div class="alert warn split"><span>! <b>No se registró número de WhatsApp.</b> No se podrán mandar avisos al paciente hasta capturarlo. ¿Desea continuar?</span><button class="btn sm primary" type="button" data-sintel="x">Sí, guardar sin teléfono</button></div>`;box.scrollIntoView({block:'center'});return}
+  if(telMal&&!EX.sinTel){box.innerHTML=`<div class="alert warn split"><span>! <b>${telx?`Número telefónico incompleto (${telx.length} dígitos de 10).`:'No se registró número de WhatsApp.'}</b> No se podrán mandar avisos al paciente hasta capturarlo. ¿Desea continuar?</span><button class="btn sm primary" type="button" data-sintel="x">${telx?'Sí, guardar así':'Sí, guardar sin teléfono'}</button></div>`;box.scrollIntoView({block:'center'});return}
   btn.disabled=true; btn.textContent='Guardando…';
   let archivo=null; const fl=document.getElementById('x-file').files[0]||(EX.hoja&&EX.hoja.file);
   if(fl){try{archivo=await subirArchivo(fl)}catch(e){toast('No se pudo subir el respaldo: '+cleanErr(e),true);btn.disabled=false;btn.textContent='Guardar en expediente';return}}
@@ -1271,15 +1271,15 @@ function w1(){
   if(dup) errs.push(`La venta ${t.venta} ya está registrada. Un ticket no se puede usar dos veces.`);
   if(!t.paciente) errs.push('Falta el nombre del paciente.');
   const tdig=String(t.telefono||'').replace(/\D/g,'');
-  if(tdig&&!/^\d{10}$/.test(tdig)) errs.push('El teléfono del paciente debe tener 10 dígitos.');
-  if(!tdig&&!NEW.sinTel) errs.push('SINTEL');
+  const tMal=!/^\d{10}$/.test(tdig);
+  if(tMal&&!NEW.sinTel) errs.push('SINTEL');
   if(t.total<=0) errs.push('Falta el total de la venta.');
   if(!t.pagos.length) errs.push('El ticket no trae pagos: sin anticipo no se registra el trabajo.');
   if(t.pagado>t.total+0.01) errs.push('Los pagos superan el total.');
   const warns=[]; if(t.total>0&&t.pagado>0&&pct<CFG.anticipo) warns.push(`Anticipo de ${Math.round(pct)}%: se guarda, pero no entra al pedido hasta completar el ${CFG.anticipo}%.`);
-  if(!tdig&&NEW.sinTel) warns.push('Sin teléfono del paciente: no se le podrán mandar avisos por WhatsApp hasta capturarlo en su expediente.');
+  if(tMal&&NEW.sinTel) warns.push(tdig?`Número telefónico incompleto (${tdig.length} dígitos de 10): corríjalo en el expediente para poder mandar avisos.`:'Sin teléfono del paciente: no se le podrán mandar avisos por WhatsApp hasta capturarlo en su expediente.');
   NEW.w1ok=!errs.length;
-  return `<div class="card">${body}<div id="w1-chk" class="form">${errs.map(e=>e==='SINTEL'?`<div class="alert warn split"><span>! <b>No se registró número de teléfono del paciente.</b> No se le podrán mandar avisos por WhatsApp. ¿Desea continuar?</span><button class="btn sm primary" type="button" data-sintel="w">Sí, continuar sin teléfono</button></div>`:`<div class="alert bad">✕ ${esc(e)}</div>`).join('')}${warns.map(e=>`<div class="alert warn">! ${esc(e)}</div>`).join('')}${!errs.length&&!warns.length?`<div class="alert ok">✓ Pagado ${Math.round(pct)}% · cumple el anticipo mínimo.</div>`:''}</div></div>
+  return `<div class="card">${body}<div id="w1-chk" class="form">${errs.map(e=>e==='SINTEL'?`<div class="alert warn split"><span>! <b>${tdig?`Número telefónico incompleto (${tdig.length} dígitos de 10).`:'No se registró número de teléfono del paciente.'}</b> No se le podrán mandar avisos por WhatsApp. ¿Desea continuar?</span><button class="btn sm primary" type="button" data-sintel="w">${tdig?'Sí, continuar así':'Sí, continuar sin teléfono'}</button></div>`:`<div class="alert bad">✕ ${esc(e)}</div>`).join('')}${warns.map(e=>`<div class="alert warn">! ${esc(e)}</div>`).join('')}${!errs.length&&!warns.length?`<div class="alert ok">✓ Pagado ${Math.round(pct)}% · cumple el anticipo mínimo.</div>`:''}</div></div>
   <div class="actions"><button class="btn primary big" data-wiz="2" ${errs.length?'disabled':''}>Continuar con la hoja de laboratorio</button></div>`;
 }
 function pacienteDe(nombre,numEo){const n=String(nombre||'').trim().toLowerCase();return DB.pacientes.find(p=>(numEo&&p.num_eoptics===numEo)||p.nombre.trim().toLowerCase()===n)}
