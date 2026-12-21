@@ -289,7 +289,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 </script>
 <script>
 // ===================== Configuración =====================
-const VERSION = 'v3.18 · 21 dic 2026';
+const VERSION = 'v3.18.1 · 21 dic 2026';
 const SUPABASE_URL  = 'https://ckjkdenwqicdjvodflba.supabase.co';
 const SUPABASE_ANON = 'sb_publishable_6kfSTYsmi2KxAeX0AMwymQ_dWPTAxYz';
 const BUCKET = 'con-evidencias';
@@ -474,7 +474,8 @@ async function abrirArchivo(path, nombre='Comprobante'){
 
 // ===================== Face ID (llaves de acceso) =====================
 const FN_PK = SUPABASE_URL + '/functions/v1/con-passkey';
-const hayFaceID = () => !!(window.PublicKeyCredential && window.SimpleWebAuthnBrowser);
+// Face ID desactivado a petición de Dirección (el navegador de Telegram lo bloquea). Para reactivarlo, devolver la condición original.
+const hayFaceID = () => false; // !!(window.PublicKeyCredential && window.SimpleWebAuthnBrowser)
 async function pk(accion, datos={}){
   const r = await fetch(FN_PK, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({accion, ...datos})});
   const j = await r.json().catch(() => ({ok:false, error:'Sin respuesta del servidor.'}));
@@ -1049,9 +1050,6 @@ async function panelTablero(){
       <div class="kbox ${h.sin_cierre?'bad':''}"><b>${h.sin_cierre||0}</b><span>Sin cierre hoy${h.abiertos?' · '+h.abiertos+' abierto(s)':''}</span></div>
       <div class="kbox ${d.por_firmar?'warn':''}"><b>${d.por_firmar||0}</b><span>Esperan su firma</span></div>
     </div>
-    <div class="selcajas" style="display:flex;gap:6px;flex-wrap:wrap;margin:14px 0 4px">
-      <button class="btn chico ${sel.length?'sec':''}" data-scaja="">Todas</button>
-      ${cajasTodas.map(c => `<button class="btn chico ${sel.includes(c)?'':'sec'}" data-scaja="${esc(c)}">${esc(c)}</button>`).join('')}</div>
     ${ent.entregas.length || ent.solicitudes.length ? `<div class="tb-tit"><h2>💵 Efectivo por entregar</h2><span class="sub">${ent.entregas.length} · ${money(ent.entregas.reduce((a,e)=>a+Number(e.monto_declarado||0),0))}</span></div>
       <div class="card">${ent.entregas.map(e => `<div class="resolver"><div class="tx">
           <b style="font-size:22px;color:var(--bad)">${money(e.monto_declarado)}</b>
@@ -1083,6 +1081,11 @@ async function panelTablero(){
       : '<div class="vacio-msg">Sin faltantes en los últimos 60 días.</div>'}</div>
     <div class="tb-tit"><h2>Turnos del mes</h2>
       <select id="mapaMes" style="width:auto">${opMes.map(o=>`<option value="${o.v}" ${o.v===mesMapa?'selected':''}>${o.n}</option>`).join('')}</select></div>
+    <p class="sub" style="margin:2px 0 0">Elija las cajas a analizar (una o varias). También filtra faltantes, efectivo y pendientes.</p>
+    <div class="selcajas" style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 8px">
+      <button class="btn chico ${sel.length?'sec':''}" data-scaja="">Todas</button>
+      ${cajasTodas.map(c => `<button class="btn chico ${sel.includes(c)?'':'sec'}" data-scaja="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+
     <div class="grafica"><div class="mapa">${svgMapaMes(mapa)}</div>
       <div class="leyenda"><span><i style="background:var(--ok)"></i>Cuadró</span><span><i style="background:var(--bad)"></i>Faltante</span>
         <span><i style="background:#C98A1B"></i>Sobrante / revisar</span><span><i style="background:#2B2D42"></i>Sin cierre</span><span><i style="background:#8CC7A1"></i>Corte único</span><span><i style="background:#7FA7BF"></i>En pausa</span>
