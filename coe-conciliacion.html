@@ -14,6 +14,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@simplewebauthn/browser@13.1.0/dist/bundle/index.umd.min.js"></script>
 <script>/* COE · ahorro de servidor: si la app no se usa, se pausa y suelta sus conexiones en vivo */
 (()=>{const IDLE_MIN=25,HID_MIN=15;let last=Date.now(),hidAt=null,sleeping=false;const clients=[];
  const wrap=lib=>{if(lib&&lib.createClient&&!lib.__coeW){const cc=lib.createClient;lib.createClient=(...a)=>{const c=cc.apply(lib,a);clients.push(c);return c};lib.__coeW=1}return lib};
@@ -288,7 +289,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 </script>
 <script>
 // ===================== Configuración =====================
-const VERSION = 'v3.17 · 19 dic 2026';
+const VERSION = 'v3.18 · 21 dic 2026';
 const SUPABASE_URL  = 'https://ckjkdenwqicdjvodflba.supabase.co';
 const SUPABASE_ANON = 'sb_publishable_6kfSTYsmi2KxAeX0AMwymQ_dWPTAxYz';
 const BUCKET = 'con-evidencias';
@@ -471,6 +472,51 @@ async function abrirArchivo(path, nombre='Comprobante'){
   }catch(e){ v.querySelector('#visor').innerHTML = `<div class="aviso mal">${esc(e.message)}</div>`; }
 }
 
+// ===================== Face ID (llaves de acceso) =====================
+const FN_PK = SUPABASE_URL + '/functions/v1/con-passkey';
+const hayFaceID = () => !!(window.PublicKeyCredential && window.SimpleWebAuthnBrowser);
+async function pk(accion, datos={}){
+  const r = await fetch(FN_PK, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({accion, ...datos})});
+  const j = await r.json().catch(() => ({ok:false, error:'Sin respuesta del servidor.'}));
+  if(!j.ok) throw new Error(j.error || 'Face ID no respondió.');
+  return j;
+}
+async function entrarFaceID(){
+  const o = await pk('auth-opciones');
+  let respuesta;
+  try{ respuesta = await SimpleWebAuthnBrowser.startAuthentication({optionsJSON:o.opciones}); }
+  catch(e){ throw new Error(e?.name==='NotAllowedError' ? 'Se canceló Face ID. Toca de nuevo o entra con tu contraseña.' : 'Face ID: ' + (e?.message||e)); }
+  const v = await pk('auth-verificar', {reto_id:o.reto_id, respuesta});
+  S.token = v.token; sessionStorage.setItem('con_token', v.token);
+  try{ localStorage.setItem('coe_faceid', '1'); }catch{}
+  reiniciarInactividad(); cargar();
+}
+async function activarFaceID(){
+  const o = await pk('reg-opciones', {token:S.token});
+  let respuesta;
+  try{ respuesta = await SimpleWebAuthnBrowser.startRegistration({optionsJSON:o.opciones}); }
+  catch(e){
+    if(e?.name==='InvalidStateError') { try{ localStorage.setItem('coe_faceid','1'); }catch{} throw new Error('Face ID ya estaba activado en este teléfono.'); }
+    throw new Error(e?.name==='NotAllowedError' ? 'Se canceló la activación.' : 'Face ID: ' + (e?.message||e));
+  }
+  await pk('reg-verificar', {token:S.token, reto_id:o.reto_id, respuesta, dispositivo:navigator.userAgent.replace(/.*\((.*?)\).*/, '$1')});
+  try{ localStorage.setItem('coe_faceid', '1'); }catch{}
+  toast('Face ID activado en este teléfono.');
+}
+function bannerFaceID(){
+  const rol = S.estado?.usuario?.rol;
+  if(!hayFaceID() || !['admin','contabilidad'].includes(rol)) return '';
+  let ya = false; try{ ya = localStorage.getItem('coe_faceid')==='1'; }catch{}
+  if(ya) return '';
+  return `<div class="aviso" id="fidBan" style="display:flex;gap:10px;align-items:center"><div style="flex:1"><b>Entra con Face ID</b>
+    <span class="sub" style="display:block">Actívalo una vez en este iPhone y los avisos de Telegram abrirán la app sin contraseña.</span></div>
+    <button class="btn chico" id="fidAct">Activar</button></div>`;
+}
+function conectarFaceID(){
+  const b = $('#fidAct'); if(!b) return;
+  b.onclick = () => ocupado(b, async () => { await activarFaceID(); $('#fidBan')?.remove(); });
+}
+
 // ===================== Sesión =====================
 async function vistaLogin(){
   $('#cab').hidden = true;
@@ -487,6 +533,7 @@ async function vistaLogin(){
         <label class="check"><input type="checkbox" id="lver"> Mostrar contraseña</label>
         <div id="lmsg"></div>
         <button class="btn full" id="lb" style="margin-top:18px">Entrar</button>
+        ${hayFaceID() ? `<button class="btn ${S.irTurno?'':'sec'} full" id="lfid" style="margin-top:10px">🔓 Entrar con Face ID</button>` : ''}
       </div>
     </div>`;
   const aviso = S.aviso; S.aviso = null;
@@ -514,6 +561,10 @@ async function vistaLogin(){
     data.debe_cambiar ? vistaCredenciales() : cargar();
   });
   $('#lb').onclick = entrar;
+  if($('#lfid')){
+    $('#lfid').onclick = () => ocupado($('#lfid'), async () => { msg(''); try{ await entrarFaceID(); }catch(e){ msg(esc(e.message), true); } });
+    if(S.irTurno) msg('Toca <b>Entrar con Face ID</b> para abrir el aviso.');
+  }
   $('#lp').onkeydown = e => { if(e.key==='Enter') entrar(); };
   $('#lver').onchange = e => $('#lp').type = e.target.checked ? 'text' : 'password';
 }
@@ -726,6 +777,7 @@ function vistaInicio(){
   const dia = (S.estado.cierre_dia||[]);
   app.innerHTML = `
     <h1>Hola, ${esc(nombre.charAt(0)+nombre.slice(1).toLowerCase())}</h1>
+    <div id="misEntregas"></div>
     <div id="miPendientes"></div>
     <p class="sub">Elige tu caja</p>
     <div id="pendBanner"></div>
@@ -748,7 +800,37 @@ function vistaInicio(){
   app.querySelectorAll('[data-abrir]').forEach(b => b.onclick = () => vistaAbrir(cajas.find(c=>c.id===b.dataset.abrir)));
   app.querySelectorAll('[data-seguir]').forEach(b => b.onclick = () => vistaTurno(b.dataset.seguir));
   app.querySelectorAll('[data-dia]').forEach(b => b.onclick = () => vistaDia(b.dataset.dia));
-  pintarMiTablero();
+  pintarMiTablero(); pintarMisEntregas();
+}
+async function pintarMisEntregas(){
+  const cont = $('#misEntregas'); if(!cont) return;
+  let es = []; try{ es = await rpc('con_mis_entregas'); }catch{ return; }
+  if(!es.length){ cont.innerHTML = ''; return; }
+  cont.innerHTML = es.map(e => `<div class="aviso mal" style="margin-bottom:10px">
+      <b style="font-size:18px">💵 Efectivo por entregar: ${money(e.monto_declarado)}</b>
+      <span style="display:block">Folio ${e.folio} · ${esc(e.caja)} · ${NOMBRE_TURNO[e.turno]||''} ${fechaCorta(e.fecha).slice(0,5)} · lleva ${Math.round(e.horas)} h${e.vencida?' · <b>VENCIDO</b>':''}</span>
+      <span style="display:block;margin-top:4px">Eres responsable hasta entregarlo al Director o a la Dra. Ellos lo reciben en su teléfono con tu PIN.</span>
+      <button class="btn chico sec" data-depos="${e.id}" style="margin-top:8px">Ya lo deposité · subir ticket</button></div>`).join('');
+  cont.querySelectorAll('[data-depos]').forEach(b => b.onclick = () => modalDeposito(es.find(x => x.id===b.dataset.depos)));
+}
+function modalDeposito(e){
+  let foto = null;
+  const m = modal(`<h3>Depositado después · folio ${e.folio}</h3>
+    <p class="sub">Si ya depositaste el efectivo del cierre manual, sube la foto del ticket del depositador y escribe el monto.</p>
+    <label class="btn sec full" style="margin-top:6px"><span id="dpL">📷 Foto del ticket</span><input id="dpF" type="file" accept="image/*" capture="environment" hidden></label>
+    <label for="dpM">Monto del ticket</label><input id="dpM" type="number" inputmode="decimal" min="0" step="0.01" value="${e.monto_declarado}">
+    <div class="fila" style="margin-top:16px"><button class="btn sec" id="dpNo">Cancelar</button><button class="btn" id="dpSi">Firmar</button></div>`);
+  m.querySelector('#dpNo').onclick = () => m.remove();
+  m.querySelector('#dpF').onchange = ev => ocupado(m.querySelector('#dpSi'), async () => { const f = ev.target.files[0]; if(!f) return;
+    m.querySelector('#dpL').textContent = 'Subiendo…'; foto = await subirArchivo(e.turno_id, 'deposito-manual', f); m.querySelector('#dpL').textContent = '✓ Foto lista'; });
+  m.querySelector('#dpSi').onclick = () => ocupado(m.querySelector('#dpSi'), async () => {
+    if(!foto) throw new Error('Sube la foto del ticket.');
+    const monto = Number(m.querySelector('#dpM').value); if(!(monto > 0)) throw new Error('Escribe el monto.');
+    const pin = await pedirPin('Firmar depósito', `Ticket por <b>${money(monto)}</b>.`); if(!pin) return;
+    const r = await rpc('con_entrega_depositar', {p_entrega:e.id, p_foto:foto, p_monto:monto, p_pin:pin});
+    if(!r.ok) throw new Error(r.error || 'No se pudo.');
+    m.remove(); toast('Depósito registrado. Se avisó al Dr.'); pintarMisEntregas();
+  });
 }
 
 
@@ -918,7 +1000,7 @@ function svgMapaMes(m){
     for(let d=1; d<=N; d++){ const fd = `${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`, x = L + (d-1)*cw + 1, w = Math.max(2, cw-2);
       const t = idx[f+'|'+fd];
       if(t){ const tit = `${fechaCorta(fd).slice(0,5)} ${caja} ${NOMBRE_TURNO[turno]}: ${t.estado==='faltante'?'faltante '+money(Math.abs(t.dif)):t.estado==='sin_cierre'?'sin cierre':ESTADOS[t.estado]||t.estado}${t.responsable?' · '+t.responsable:''}`;
-        s += `<rect class="celda" data-det="${t.id}" x="${x}" y="${yy+2}" width="${w}" height="${rh-4}" rx="3" fill="${col[t.estado]||'var(--muted)'}" style="cursor:pointer"><title>${esc(tit)}</title></rect>`;
+        s += `<rect class="celda" data-det="${t.id}" x="${x}" y="${yy+2}" width="${w}" height="${rh-4}" rx="3" fill="${t.manual==='por_entregar'?'#7B3FA0':col[t.estado]||'var(--muted)'}" style="cursor:pointer"><title>${esc(tit)}</title></rect>`;
         if(t.tarde) s += `<circle cx="${x+w/2}" cy="${yy+rh/2}" r="2.5" fill="#fff"/>`;
         if(['faltante','sin_cierre'].includes(t.estado) && !t.aclarado && !t.revisado) s += `<rect x="${x}" y="${yy+2}" width="${w}" height="${rh-4}" rx="3" fill="none" stroke="#000" stroke-width="1.5" pointer-events="none"/>`;
       } else if(sr.has(f+'|'+fd)) s += `<rect x="${x}" y="${yy+2}" width="${w}" height="${rh-4}" rx="3" fill="none" stroke="var(--muted)" stroke-dasharray="2 2"><title>${fechaCorta(fd).slice(0,5)} ${esc(caja)} ${NOMBRE_TURNO[turno]}: nadie abrió el turno</title></rect>`;
@@ -933,15 +1015,32 @@ async function panelTablero(){
   const [d, rv, falt, mapa] = await Promise.all([rpc('con_tablero_direccion', {p_dias:30}), rpc('con_revision_turnos', {p_dias:30}),
     rpc('con_faltantes', {p_dias:60}), rpc('con_mapa_mes', {p_mes:mesMapa})]);
   let cuP = []; try{ cuP = await rpc('con_cortes_unicos_pend'); }catch{}
+  let ent = {entregas:[], solicitudes:[]}; try{ ent = await rpc('con_entregas_pend'); }catch{}
+  // Cajas a revisar (se recuerda en este teléfono). Vacío = todas.
+  const cajasTodas = [...new Set([...(mapa.turnos||[]), ...(mapa.sin_registro||[]), ...falt, ...(rv.turnos||[])].map(x => x.caja).filter(Boolean))].sort();
+  let sel = []; try{ sel = JSON.parse(localStorage.getItem('coe_cajas_sel')||'[]').filter(c => cajasTodas.includes(c)); }catch{}
+  const ver = c => !sel.length || sel.includes(c);
+  mapa.turnos = (mapa.turnos||[]).filter(x => ver(x.caja)); mapa.sin_registro = (mapa.sin_registro||[]).filter(x => ver(x.caja));
+  falt.splice(0, falt.length, ...falt.filter(x => ver(x.caja)));
+  cuP = cuP.filter(x => ver(x.caja)); ent.entregas = (ent.entregas||[]).filter(x => ver(x.caja));
+  rv.turnos = (rv.turnos||[]).filter(x => ver(x.caja));
   const opMes = [...Array(12)].map((_,i) => { const h = new Date(); const x = new Date(h.getFullYear(), h.getMonth()-i, 1);
     return {v:`${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}-01`, n:`${MESES_N[x.getMonth()]} ${x.getFullYear()}`}; });
   const faltPend = falt.filter(f => !f.revisado_en);
   const h = d.hoy || {};
   const todos = (rv.turnos||[]).filter(x => x.nivel!=='ok' && !x.revisado_en);
   const sinReg = todos.filter(x => x.estado==='sin_registro');
-  const res = todos.filter(x => x.estado!=='sin_registro')
-    .sort((a,b) => (a.nivel==='prioritario'?0:1)-(b.nivel==='prioritario'?0:1) || String(b.fecha).localeCompare(a.fecha));
+  // Se quita lo que ya se resolvió solo: aclarado por la cajera, corte único, pausa, o que cuadró aunque cerró tarde
+  const soloTarde = x => x.estado==='cuadrado' && (x.motivos||[]).length && (x.motivos||[]).every(m => /^Cerró tarde/.test(m));
+  const res = todos.filter(x => x.estado!=='sin_registro' && !x.aclarado_en && !['agrupado','pausa'].includes(x.estado) && !soloTarde(x));
   const pri = res.filter(x => x.nivel==='prioritario').length;
+  let tabRes = 'urg'; try{ tabRes = sessionStorage.getItem('coe_res_tab') || 'urg'; }catch{}
+  const enTab = x => tabRes==='todo' || (tabRes==='urg' ? x.nivel==='prioritario' : x.nivel!=='prioritario');
+  // Agrupa por día y caja; primero lo de más dinero y lo más viejo
+  const grupos = Object.values(res.filter(enTab).reduce((g,x) => { const k = x.fecha+'|'+x.caja; (g[k] = g[k] || {fecha:x.fecha, caja:x.caja, xs:[]}).xs.push(x); return g; }, {}))
+    .map(g => ({...g, monto: g.xs.reduce((a,x)=>a+Math.abs(Number(x.dif_total)||0),0), pri: g.xs.some(x=>x.nivel==='prioritario')}))
+    .sort((a,b) => (b.pri-a.pri) || (b.monto-a.monto) || String(a.fecha).localeCompare(b.fecha));
+  let verTodos = false; try{ verTodos = sessionStorage.getItem('coe_res_mas')==='1'; }catch{}
   const falt30 = (d.dias||[]).reduce((s,x)=>s+Number(x.faltante||0),0);
   $('#pc').innerHTML = `
     <div class="kgrid">
@@ -950,6 +1049,19 @@ async function panelTablero(){
       <div class="kbox ${h.sin_cierre?'bad':''}"><b>${h.sin_cierre||0}</b><span>Sin cierre hoy${h.abiertos?' · '+h.abiertos+' abierto(s)':''}</span></div>
       <div class="kbox ${d.por_firmar?'warn':''}"><b>${d.por_firmar||0}</b><span>Esperan su firma</span></div>
     </div>
+    <div class="selcajas" style="display:flex;gap:6px;flex-wrap:wrap;margin:14px 0 4px">
+      <button class="btn chico ${sel.length?'sec':''}" data-scaja="">Todas</button>
+      ${cajasTodas.map(c => `<button class="btn chico ${sel.includes(c)?'':'sec'}" data-scaja="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+    ${ent.entregas.length || ent.solicitudes.length ? `<div class="tb-tit"><h2>💵 Efectivo por entregar</h2><span class="sub">${ent.entregas.length} · ${money(ent.entregas.reduce((a,e)=>a+Number(e.monto_declarado||0),0))}</span></div>
+      <div class="card">${ent.entregas.map(e => `<div class="resolver"><div class="tx">
+          <b style="font-size:22px;color:var(--bad)">${money(e.monto_declarado)}</b>
+          <b style="display:block">Folio ${e.folio} · ${fechaCorta(e.fecha).slice(0,5)} · ${NOMBRE_TURNO[e.turno]||''} · ${esc(e.caja)}</b>
+          <span class="sub" style="display:block">Responsable: <b>${esc(e.cajera)}</b> · ${esc(e.motivo)}</span>
+          <span class="chip ${e.vencida?'faltante':'revisar'}" style="margin-top:4px">${e.vencida?'VENCIDO · ':''}lleva ${Math.round(e.horas)} h</span></div>
+        <div class="bts"><button class="btn chico" data-recibir="${e.id}">Recibir</button><button class="btn chico sec" data-foto="${esc(e.foto)}">Foto</button></div></div>`).join('')}
+        ${ent.solicitudes.map(x => `<div class="resolver"><div class="tx"><span class="chip faltante">Pide permiso</span>
+          <span class="sub" style="display:block;margin-top:4px">${esc(x.mensaje)}</span></div>
+          <div class="bts"><button class="btn chico" data-permitir="${x.alerta}">Permitir 1 más</button></div></div>`).join('')}</div>` : ''}
     ${cuP.length ? `<div class="tb-tit"><h2>Corte único · autorizar</h2><span class="sub">${cuP.length} pendiente(s)</span></div>
       <div class="card">${cuP.map(x => `<div class="resolver"><div><b style="font-size:17px">${fechaCorta(x.fecha).slice(0,5)} · ${esc(x.caja)}</b>
         <span class="sub" style="display:block">Un solo ticket de eOptics para ${[...(x.incluye||[]), x.turno].map(turnoTxt).join(' + ')} · ${esc(x.responsable||'')}</span>
@@ -974,22 +1086,26 @@ async function panelTablero(){
     <div class="grafica"><div class="mapa">${svgMapaMes(mapa)}</div>
       <div class="leyenda"><span><i style="background:var(--ok)"></i>Cuadró</span><span><i style="background:var(--bad)"></i>Faltante</span>
         <span><i style="background:#C98A1B"></i>Sobrante / revisar</span><span><i style="background:#2B2D42"></i>Sin cierre</span><span><i style="background:#8CC7A1"></i>Corte único</span><span><i style="background:#7FA7BF"></i>En pausa</span>
-        <span><i style="background:var(--iris)"></i>Abierto</span><span><i style="border:1.5px dashed var(--muted)"></i>Nadie abrió</span>
+        <span><i style="background:#7B3FA0"></i>Cierre manual por entregar</span><span><i style="background:var(--iris)"></i>Abierto</span><span><i style="border:1.5px dashed var(--muted)"></i>Nadie abrió</span>
         <span><i style="border:2px solid #000"></i>Sin aclarar</span><span>• cerró tarde</span></div>
       <p class="sub" style="margin:4px 0 0">Toque un cuadro para abrir ese turno. Faltantes del mes: ${money((mapa.turnos||[]).filter(t=>t.estado==='faltante').reduce((a,t)=>a+Math.abs(Number(t.dif||0)),0))}.</p></div>
-    <div class="tb-tit"><h2>Por resolver</h2><span class="sub">${res.length ? `${pri} prioritario(s) · ${res.length-pri} moderado(s)` : 'nada pendiente'}</span></div>
-    ${sinReg.length ? `<div class="aviso" style="display:flex;gap:10px;align-items:center;margin-top:10px"><div style="flex:1"><b>${sinReg.length} turno(s) que nadie abrió</b>
+    <div class="tb-tit"><h2>Por resolver</h2><span class="sub">${res.length ? `${pri} urgente(s) · ${res.length-pri} por revisar` : 'nada pendiente'}</span></div>
+    <div style="display:flex;gap:6px;margin:6px 0 2px">
+      ${[['urg','Urgente',pri],['rev','Revisar',res.length-pri],['todo','Todo',res.length]].map(([k,n,c]) => `<button class="btn chico ${tabRes===k?'':'sec'}" data-rtab="${k}" style="flex:1">${n} (${c})</button>`).join('')}</div>
+    ${sinReg.length && tabRes!=='rev' ? `<div class="aviso" style="display:flex;gap:10px;align-items:center;margin-top:10px"><div style="flex:1"><b>${sinReg.length} turno(s) que nadie abrió</b>
       <span class="sub" style="display:block">${[...new Set(sinReg.map(x=>x.caja))].map(esc).join(', ')}. Si esas cajas no trabajaron, márquelos revisados.</span></div>
       <button class="btn chico sec" id="sinRegOk">Marcar revisados</button></div>` : ''}
-    <div class="bloque" style="padding:4px 14px">${res.length ? res.slice(0,25).map(x => `
+    ${tabRes==='rev' && grupos.length ? `<button class="btn sec full" id="revTodos" style="margin-top:8px">Marcar revisados los ${grupos.reduce((a,g)=>a+g.xs.length,0)} de esta pestaña</button>` : ''}
+    <div class="bloque" style="padding:4px 14px">${grupos.length ? (verTodos ? grupos : grupos.slice(0,5)).map(g => `
       <div class="resolver">
-        <div class="tx"><span class="chip ${x.nivel==='prioritario'?'faltante':'revisar'}">${x.nivel==='prioritario'?'Prioritario':'Moderado'}</span><b style="display:block;margin-top:4px">${fechaCorta(x.fecha).slice(0,5)} · ${NOMBRE_TURNO[x.turno]||esc(x.turno)} · ${esc(x.caja)}</b>
-          <span class="sub" style="display:block">${x.usuario?esc(cap(x.usuario.split(' ')[0]))+'. ':''}${(x.motivos||[]).map(esc).join(' · ')}</span>
-          <div class="sug">→ ${sugerenciaDe(x.motivos)}</div></div>
-        <div class="bts">${x.id?`<button class="btn chico" data-det="${x.id}">Abrir</button>`:''}
-          <button class="btn chico sec" data-rev="${x.id||''}" data-ral="${x.alerta||''}">Revisado</button></div></div>`).join('')
-      + (res.length>25 ? `<p class="sub">Y ${res.length-25} más en Alertas → Revisión de turnos.</p>` : '')
-      : `<div class="vacio-msg">Todo revisado.</div>`}</div>
+        <div class="tx"><span class="chip ${g.pri?'faltante':'revisar'}">${g.pri?'Urgente':'Revisar'}</span>${g.monto?` <b style="color:var(--bad)">${money(g.monto)}</b>`:''}
+          <b style="display:block;margin-top:4px">${fechaCorta(g.fecha).slice(0,5)} · ${esc(g.caja)}</b>
+          ${g.xs.map(x => `<span class="sub" style="display:block"><b>${NOMBRE_TURNO[x.turno]||esc(x.turno)}</b>${x.usuario?' · '+esc(cap(x.usuario.split(' ')[0])):''}: ${(x.motivos||[]).map(esc).join(' · ')}</span>`).join('')}
+          <div class="sug">→ ${sugerenciaDe(g.xs.flatMap(x=>x.motivos||[]))}</div></div>
+        <div class="bts">${g.xs.filter(x=>x.id).length===1 ? `<button class="btn chico" data-det="${g.xs.find(x=>x.id).id}">Abrir</button>` : g.xs.filter(x=>x.id).map(x=>`<button class="btn chico" data-det="${x.id}">${ABREV_TURNO[x.turno]||x.turno}</button>`).join('')}
+          <button class="btn chico sec" data-revg="${g.xs.map(x=>(x.id||'')+':'+(x.alerta||'')).join(',')}">Revisado</button></div></div>`).join('')
+      + (!verTodos && grupos.length>5 ? `<button class="btn sec full" id="resMas" style="margin:8px 0">Ver ${grupos.length-5} más</button>` : '')
+      : `<div class="vacio-msg">${tabRes==='urg'?'Nada urgente.':'Todo revisado.'}</div>`}</div>
 
     <div class="tb-tit"><h2>Por cajera</h2></div>
     <div class="grafica">${svgBarrasH((d.por_cajera||[]).filter(x=>x.problemas>0), [['no_cuadro','var(--bad)','No cuadró'],['sin_cierre','#7A1F14','Sin cierre'],['tarde','#C98A1B','Tarde']]) || '<p class="sub">Sin eventualidades.</p>'}
@@ -1005,10 +1121,82 @@ async function panelTablero(){
     b.closest('.resolver').remove(); toast('Marcado como revisado.');
   }));
   $('#mapaMes').onchange = e => { try{ sessionStorage.setItem('coe_mapa_mes', e.target.value); }catch{} panelTablero(); };
+  $('#pc').querySelectorAll('[data-scaja]').forEach(b => b.onclick = () => {
+    const c = b.dataset.scaja; let n = c ? (sel.includes(c) ? sel.filter(x=>x!==c) : [...sel, c]) : [];
+    if(n.length === cajasTodas.length) n = [];
+    try{ localStorage.setItem('coe_cajas_sel', JSON.stringify(n)); }catch{} panelTablero(); });
+  $('#pc').querySelectorAll('[data-rtab]').forEach(b => b.onclick = () => { try{ sessionStorage.setItem('coe_res_tab', b.dataset.rtab); sessionStorage.removeItem('coe_res_mas'); }catch{} panelTablero(); });
+  if($('#resMas')) $('#resMas').onclick = () => { try{ sessionStorage.setItem('coe_res_mas','1'); }catch{} panelTablero(); };
+  const revisar = async lista => { for(const par of lista.split(',')){ const [t, a] = par.split(':');
+    if(t) await rpc('con_revisar_turno', {p_turno:t}); else if(a) await rpc('con_revisar_alerta', {p_alerta:a}); } };
+  $('#pc').querySelectorAll('[data-revg]').forEach(b => b.onclick = () => ocupado(b, async () => { await revisar(b.dataset.revg); b.closest('.resolver').remove(); toast('Marcado como revisado.'); }));
+  if($('#revTodos')) $('#revTodos').onclick = () => ocupado($('#revTodos'), async () => {
+    const n = grupos.reduce((a,g)=>a+g.xs.length,0);
+    if(!confirm(`¿Marcar como revisados ${n} turno(s) de la pestaña Revisar?`)) return;
+    for(const g of grupos) await revisar(g.xs.map(x=>(x.id||'')+':'+(x.alerta||'')).join(','));
+    toast('Listo: marcados como revisados.'); panelTablero(); });
+  $('#pc').querySelectorAll('[data-recibir]').forEach(b => b.onclick = () => recibirEntrega(ent.entregas.find(e => e.id===b.dataset.recibir)));
+  $('#pc').querySelectorAll('[data-foto]').forEach(b => b.onclick = () => abrirArchivo(b.dataset.foto, 'Foto del efectivo'));
+  $('#pc').querySelectorAll('[data-permitir]').forEach(b => b.onclick = () => ocupado(b, async () => { await rpc('con_permitir_manual', {p_alerta:b.dataset.permitir}); toast('Permiso dado: la cajera ya puede firmar su cierre manual.'); panelTablero(); }));
   if($('#sinRegOk')) $('#sinRegOk').onclick = () => ocupado($('#sinRegOk'), async () => {
     for(const x of sinReg) if(x.alerta) await rpc('con_revisar_alerta', {p_alerta:x.alerta});
     toast('Marcados como revisados.'); panelTablero();
   });
+}
+
+// ===================== v3.18 · Entregas de efectivo (cierre manual) =====================
+function recibirEntrega(e){
+  const recibido = {...(e.arqueo||{})};
+  const m = modal(`<h3>Recibir efectivo · folio ${e.folio}</h3>
+    <p class="sub">${esc(e.cajera)} · ${esc(e.caja)} · ${fechaCorta(e.fecha).slice(0,5)}. Declaró <b>${money(e.monto_declarado)}</b>. Cuente el efectivo y corrija si no coincide.</p>
+    ${contadorHTML('rcb','Recibido')}
+    <div id="rcbDif" class="aviso" style="margin-top:8px"></div>
+    <label for="rcbN">Nota (opcional)</label><input id="rcbN" type="text" placeholder="Ej. venía en sobre">
+    <p class="sub" style="margin-top:8px">Primero firma la cajera con su PIN y después usted con el suyo. Deben estar los dos presentes.</p>
+    <div class="fila" style="margin-top:12px"><button class="btn sec" id="rcbNo">Cancelar</button><button class="btn" id="rcbSi">Firmar entrega</button></div>`);
+  montarContador('rcb', recibido);
+  const dif = () => { const d = totalConteo(recibido) - Number(e.monto_declarado);
+    m.querySelector('#rcbDif').className = 'aviso' + (d ? ' mal' : '');
+    m.querySelector('#rcbDif').innerHTML = d ? `<b>Diferencia ${money(d)}</b> contra lo declarado. ${d<0?'Se marcará como faltante.':''}` : 'Coincide con lo declarado.'; };
+  m.querySelector('#rcb').addEventListener('click', () => setTimeout(dif)); m.querySelector('#rcb').addEventListener('input', () => setTimeout(dif)); dif();
+  m.querySelector('#rcbNo').onclick = () => m.remove();
+  m.querySelector('#rcbSi').onclick = () => ocupado(m.querySelector('#rcbSi'), async () => {
+    const pc = await pedirPin('PIN de ' + cap(String(e.cajera).split(' ')[0]), `La cajera entrega <b>${money(totalConteo(recibido))}</b>.`); if(!pc) return;
+    const pd = await pedirPin('Su PIN', `Usted recibe <b>${money(totalConteo(recibido))}</b>.`); if(!pd) return;
+    const r = await rpc('con_recibir_entrega', {p_entrega:e.id, p_arqueo:conteoJSON(recibido), p_pin_cajera:pc, p_pin:pd, p_nota:m.querySelector('#rcbN').value});
+    if(!r.ok) throw new Error(r.error || 'No se pudo registrar.');
+    m.remove(); toast(`Entrega folio ${r.folio} registrada. El comprobante se envió al grupo.`); vistaPanel('tablero');
+  });
+}
+async function panelEntregas(){
+  const h = new Date();
+  const opciones = [...Array(12)].map((_,i) => { const d = new Date(h.getFullYear(), h.getMonth()-i, 1);
+    return {v:`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-01`, n:`${MESES_N[d.getMonth()]} ${d.getFullYear()}`}; });
+  let mes = opciones[0].v; try{ mes = sessionStorage.getItem('coe_mes_ent') || mes; }catch{}
+  const xs = await rpc('con_entregas_lista', {p_mes:mes});
+  const EST = {por_entregar:'Por entregar', entregado:'Entregado', depositado:'Depositado después'};
+  const tot = k => xs.reduce((a,x)=>a+Number(x[k]||0),0);
+  $('#pc').innerHTML = `
+    <div class="tb-tit"><h2>Bitácora de entregas</h2><select id="entMes" style="width:auto">${opciones.map(o=>`<option value="${o.v}" ${o.v===mes?'selected':''}>${o.n}</option>`).join('')}</select></div>
+    <p class="sub">Cierres manuales sin ticket del depositador y su entrega en persona. Declarado ${money(tot('monto_declarado'))} · recibido ${money(tot('monto_recibido'))}.</p>
+    ${xs.length ? `<button class="btn sec full" id="entCsv" style="margin-bottom:10px">Descargar (Excel)</button>
+    <div class="card" style="overflow-x:auto"><table class="tabla-mini"><tr><th>Folio</th><th>Fecha</th><th>Caja</th><th>Cajera</th><th>Motivo</th><th>Declarado</th><th>Recibido</th><th>Dif.</th><th>Recibió</th><th>Entregado</th><th>Horas</th><th>Estado</th><th></th></tr>
+      ${xs.map(x => `<tr style="${x.vencida?'color:var(--bad);font-weight:700':''}"><td>${x.folio}</td><td>${fechaCorta(x.fecha).slice(0,5)} ${ABREV_TURNO[x.turno]||''}</td><td>${esc(x.caja)}</td><td>${esc(cap(String(x.cajera).split(' ')[0]))}</td>
+        <td>${esc(x.motivo)}</td><td>${money(x.monto_declarado)}</td><td>${x.monto_recibido!=null?money(x.monto_recibido):'—'}</td>
+        <td>${x.diferencia?money(x.diferencia):x.monto_recibido!=null?'0':'—'}</td><td>${esc(x.recibido_por||'—')}</td>
+        <td>${x.recibido_en?fechaCorta(x.recibido_en).slice(0,5)+' '+hora(x.recibido_en):'—'}</td><td>${Math.round(x.horas)}</td>
+        <td>${x.vencida?'VENCIDO':EST[x.estado]}</td>
+        <td><button class="btn chico sec" data-foto="${esc(x.foto)}">Foto</button>${x.deposito_foto?` <button class="btn chico sec" data-foto="${esc(x.deposito_foto)}">Ticket</button>`:''}</td></tr>`).join('')}</table></div>`
+      : '<div class="vacio-msg">Sin cierres manuales en este mes.</div>'}`;
+  $('#entMes').onchange = e => { try{ sessionStorage.setItem('coe_mes_ent', e.target.value); }catch{} panelEntregas(); };
+  $('#pc').querySelectorAll('[data-foto]').forEach(b => b.onclick = () => abrirArchivo(b.dataset.foto, 'Comprobante'));
+  if($('#entCsv')) $('#entCsv').onclick = () => {
+    const cols = [['folio','Folio'],['fecha','Fecha'],['turno','Turno'],['caja','Caja'],['cajera','Cajera'],['motivo','Motivo'],['monto_declarado','Declarado'],
+      ['monto_recibido','Recibido'],['diferencia','Diferencia'],['recibido_por','Recibió'],['recibido_en','Entregado en'],['horas','Horas'],['estado','Estado'],['nota','Nota']];
+    const q = v => '"' + String(v ?? '').replace(/"/g,'""') + '"';
+    const csv = '\ufeff' + cols.map(c=>q(c[1])).join(',') + '\n' + xs.map(x => cols.map(([k]) => q(k==='estado' ? (x.vencida?'VENCIDO':EST[x.estado]) : x[k])).join(',')).join('\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv'})); a.download = `entregas-${mes.slice(0,7)}.csv`; a.click();
+  };
 }
 
 // ===================== v3.14 · Resumen mensual =====================
@@ -1323,6 +1511,38 @@ function vistaCerrar(id){
     }
     try{ await cargarTurno(); }catch(e){ return toast(e.message,true); }
     const s = sumarLecturas(st.evs), t = st.t;
+    if(st.paso==='M'){
+      const m = st.manualTmp || (st.manualTmp = {arqueo:{...(st.manual?.arqueo||{})}, motivo:st.manual?.motivo||'', otro:'', foto:st.manual?.foto||null, fotoNom:st.manual?.fotoNom||''});
+      const MOT = ['Depositador fuera de servicio','Depositador sin papel','El depositador no imprimió el ticket','El depositador rechazó los billetes','Otro'];
+      app.innerHTML = `
+        <div class="cabturno"><h1>Cierre manual</h1><button class="btn sec chico" id="atras">Atrás</button></div>
+        <div class="aviso mal"><b>Sin ticket del depositador.</b> Cuenta el efectivo que vas a entregar (lo que no se pudo depositar), toma foto del efectivo extendido y firma. <b>Eres responsable de ese efectivo hasta entregarlo al Director o a la Dra.</b> Plazo: 48 horas.</div>
+        <label for="mMot">Motivo</label>
+        <select id="mMot"><option value="">Elige el motivo</option>${MOT.map(x=>`<option ${m.motivo===x?'selected':''}>${x}</option>`).join('')}</select>
+        <input id="mOtro" type="text" placeholder="Explica el motivo" value="${esc(m.otro)}" style="margin-top:8px;${m.motivo==='Otro'?'':'display:none'}">
+        <p class="sub" style="margin-top:14px">Arqueo: cuántos billetes y monedas de cada valor entregas.</p>
+        ${contadorHTML('arq','Efectivo por entregar')}
+        <div class="card"><div class="sumrow"><span>Efectivo según eOptics</span><b>${money(s.pe)}</b></div>
+          <div class="sumrow"><span>Ya depositado con ticket</span><b>${money(s.rd)}</b></div>
+          <div class="sumrow"><span>Falta por depositar (aprox.)</span><b>${money(Math.max(s.pe - s.rd - (Number(t.gastos_total)||0), 0))}</b></div></div>
+        <label class="btn sec full" style="margin-top:12px"><span id="mFotoL">${m.foto ? '✓ Foto lista · cambiar' : '📷 Foto del efectivo extendido'}</span><input id="mFoto" type="file" accept="image/*" capture="environment" hidden></label>
+        ${acciones('<button class="btn" id="mSig">Siguiente</button>')}`;
+      montarContador('arq', m.arqueo);
+      $('#atras').onclick = () => { st.manualTmp = null; st.paso=2; pintar(); };
+      $('#mMot').onchange = e => { m.motivo = e.target.value; $('#mOtro').style.display = m.motivo==='Otro' ? '' : 'none'; };
+      $('#mOtro').oninput = e => m.otro = e.target.value;
+      $('#mFoto').onchange = e => ocupado($('#mSig'), async () => { const f = e.target.files[0]; if(!f) return;
+        $('#mFotoL').textContent = 'Subiendo foto…'; m.foto = await subirArchivo(id, 'arqueo', f); m.fotoNom = f.name; $('#mFotoL').textContent = '✓ Foto lista · cambiar'; });
+      $('#mSig').onclick = () => {
+        const motivo = m.motivo==='Otro' ? ('Otro: ' + m.otro.trim()) : m.motivo;
+        if(!m.motivo || (m.motivo==='Otro' && !m.otro.trim())) return toast('Elige el motivo del cierre manual.', true);
+        if(totalConteo(m.arqueo) <= 0) return toast('Captura el arqueo: cuántos billetes y monedas entregas.', true);
+        if(!m.foto) return toast('Falta la foto del efectivo extendido.', true);
+        st.manual = {arqueo:{...m.arqueo}, total:totalConteo(m.arqueo), motivo, foto:m.foto, fotoNom:m.fotoNom}; st.manualTmp = null;
+        st.paso = 3; pintar(); window.scrollTo(0,0);
+      };
+      return;
+    }
     if(st.paso===2){
       const listo = s.eo && !s.pendientes && !s.errores;
       const falta = !s.eo ? (st.evs.some(e=>e.estado==='pendiente') ? '' : 'eoptics') : '';
@@ -1340,18 +1560,25 @@ function vistaCerrar(id){
           ${st.directo ? '' : `<div class="sumrow"><span>Fondo final contado</span><b>${money(totalConteo(st.conteo))}</b></div>
           <div class="sumrow"><span>Depósitos (${s.nDep})</span><b>${money(s.rd)}</b></div>`}
           ${s.nTr?`<div class="sumrow"><span>Transferencias (${s.nTr})</span><b>${money(s.rb)}</b></div>`:''}
-          ${s.eo?`<div class="sumrow"><span>Efectivo según eOptics</span><b>${money(s.pe)}</b></div>`:''}</div>
+          ${s.eo?`<div class="sumrow"><span>Efectivo según eOptics</span><b>${money(s.pe)}</b></div>`:''}
+          ${st.manual?`<div class="sumrow"><span>Cierre manual · por entregar</span><b>${money(st.manual.total)}</b></div>`:''}</div>
+        ${!st.directo && s.eo && !s.pendientes && !s.errores ? (st.manual
+          ? `<button class="btn sec full" id="manQuitar">Quitar cierre manual</button>`
+          : `<button class="btn sec full" id="manual">No tengo el ticket del depositador · Cierre manual</button>`) : ''}
         ${acciones(`<button class="btn" id="sig" ${listo?'':'disabled'}>${s.pendientes?'Leyendo comprobantes…':s.errores?'Resuelve los comprobantes con error':!s.eo?'Falta el corte de eOptics':'Siguiente'}</button>`)}`;
       $('#atras').onclick = () => { if(st.directo) return vistaTurno(id); st.paso=1; pintar(); };
       $('#subC').onchange = async e => { const fs=[...e.target.files]; if(!fs.length) return; toast('Subiendo…'); await subirComprobantes(fs,{turno:id}); pintar(); };
       conectarDocs(app, pintar);
       $('#sig').onclick = () => { st.paso=3; pintar(); window.scrollTo(0,0); };
+      if($('#manual')) $('#manual').onclick = () => { st.paso='M'; pintar(); window.scrollTo(0,0); };
+      if($('#manQuitar')) $('#manQuitar').onclick = () => { st.manual = null; pintar(); };
       if(s.pendientes) sondeo = setTimeout(() => { if($('#subC')) pintar(); }, 3000);
       return;
     }
     // Paso 3: vista previa del resultado y firma
     const cu = st.cu && st.cu.turnos && st.cu.turnos.length ? st.cu : null;
     if(cu){ s.rd += Number(cu.rd)||0; s.rv += Number(cu.rv)||0; s.rb += Number(cu.rb)||0; }
+    if(st.manual) s.rd += st.manual.total;
     const fi0 = cu && cu.fondo_inicial!=null ? Number(cu.fondo_inicial) : Number(t.fondo_inicial_total);
     const tol = Number(t.tolerancia)||0, ff = totalConteo(st.conteo), g = (Number(t.gastos_total)||0) + (cu ? Number(cu.gastos)||0 : 0);
     const de = st.directo ? 0 : (s.rd + ff + g) - (fi0 + s.pe), dt = s.rv - s.pt, dtr = s.rb - s.ptr, dtot = de+dt+dtr;
@@ -1361,6 +1588,7 @@ function vistaCerrar(id){
       <div class="cabturno"><h1>Cerrar turno</h1><button class="btn sec chico" id="atras">Atrás</button></div>
       ${pasos(3, st.directo)}
       <div class="resultado ${estado}">${estado==='cuadrado'?ICO.ok:''}<div class="grande">${titulo}</div><div>${estado==='cuadrado'?'Diferencia '+money(0):money(Math.abs(dtot))}</div></div>
+      ${st.manual ? `<div class="aviso mal"><b>Cierre manual:</b> ${money(st.manual.total)} en efectivo por entregar (incluido en "Depositado"). Al firmar quedas como responsable hasta entregarlo al Director o a la Dra.</div>` : ''}
       ${cu ? `<div class="aviso"><b>Corte único del día:</b> este ticket concilia también ${cu.turnos.map(x=>turnoTxt(x.turno)).join(', ')}. Al firmar se envía al Dr. para autorización.</div>` : ''}
       <div class="card">
         <div class="row"><span>Efectivo según eOptics</span><b>${money(s.pe)}</b></div>
@@ -1377,8 +1605,12 @@ function vistaCerrar(id){
     $('#firmar').onclick = () => ocupado($('#firmar'), async () => {
       const just = $('#just') ? $('#just').value.trim() : null;
       if(estado!=='cuadrado' && !just) throw new Error('Escribe la explicación de la diferencia.');
-      const pin = await pedirPin('Firmar cierre', st.directo ? 'Confirmas el cierre de tu turno.' : `Fondo final de <b>${money(ff)}</b>.`); if(!pin) return;
-      const r = await rpc('con_cerrar_turno', {p_turno:id, p_fondo_final:conteoJSON(st.conteo), p_justificacion:just, p_pin:pin});
+      const pin = await pedirPin('Firmar cierre', st.manual
+        ? `Fondo final de <b>${money(ff)}</b>.<br><b>Eres responsable de ${money(st.manual.total)} en efectivo hasta entregarlo al Director o a la Dra.</b>`
+        : st.directo ? 'Confirmas el cierre de tu turno.' : `Fondo final de <b>${money(ff)}</b>.`); if(!pin) return;
+      const r = st.manual
+        ? await rpc('con_cerrar_manual', {p_turno:id, p_fondo_final:conteoJSON(st.conteo), p_arqueo:conteoJSON(st.manual.arqueo), p_motivo:st.manual.motivo, p_foto:st.manual.foto, p_justificacion:just, p_pin:pin})
+        : await rpc('con_cerrar_turno', {p_turno:id, p_fondo_final:conteoJSON(st.conteo), p_justificacion:just, p_pin:pin});
       if(r.code==='JUSTIFICAR') throw new Error('El sistema detectó una diferencia. Escribe la explicación y vuelve a firmar.');
       if(!r.ok) throw new Error(r.error || 'No se pudo cerrar el turno.');
       await cargar(); vistaResultado(r, st.t, just);
@@ -1867,6 +2099,7 @@ function vistaResultado(r, t, just){
     <h1>${pg?'Caja cerrada':'Turno cerrado'}</h1>
     <p class="sub">${esc(t.caja)} · ${pg?'Caja de pagos':'Turno '+turnoTxt(t.turno)}</p>
     <div class="resultado ${r.estado}">${r.estado==='cuadrado'?ICO.ok:''}<div class="grande">${txt}</div></div>
+    ${r.folio ? `<div class="aviso mal"><b>Cierre manual · folio ${r.folio}:</b> entrega ${money(r.manual)} al Director o a la Dra. en las próximas 48 horas. Eres responsable de ese efectivo hasta entregarlo. Se le avisará todos los días hasta resolverlo.</div>` : ''}
     ${r.corte_unico ? `<div class="aviso"><b>Corte único:</b> se concilió junto con ${esc(r.corte_unico)}. Se envió al Dr. para autorización.</div>` : ''}
     <div class="aviso ${conDif?'mal':''}"><b>${conDif?'Envía el reporte antes de salir.':'Envía el reporte del cierre.'}</b> Toca el botón verde y elige el grupo <b>Caja COE</b>. El reporte lo genera el sistema; no lo cambies.</div>
     <button class="btn full" id="wa" style="background:#1F8F4E;margin:6px 0 4px">${ICO.wa} Enviar reporte por WhatsApp</button>
@@ -2064,13 +2297,15 @@ function vistaPanel(tab){
   const tabs = dir ? [['tablero','Tablero'],['hoy','Hoy'],['historial','Historial'],['alertas','Alertas'],['mensual','Mensual']]
                    : [['hoy','Hoy'],['historial','Historial'],['alertas','Alertas']];
   if(rolP!=='contabilidad') tabs.push(['coberturas','Coberturas']);
-  if(['admin','contabilidad'].includes(rolP)) tabs.push(['retro','Retroactivos']);
+  if(['admin','contabilidad'].includes(rolP)) tabs.push(['entregas','Entregas'],['retro','Retroactivos']);
   if(esAdmin) tabs.push(['usuarios','Usuarios'],['ajustes','Ajustes']);
   app.innerHTML = `<h1>${rolP==='contabilidad'?'Contabilidad':'Panel de control'}</h1>
+    ${bannerFaceID()}
     <nav class="tabs">${tabs.map(([k,n])=>`<button data-tab="${k}" aria-current="${k===tabPanel}">${n}</button>`).join('')}</nav>
     <div id="pc"><p class="sub">Cargando…</p></div>`;
+  conectarFaceID();
   app.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => vistaPanel(b.dataset.tab));
-  ({tablero:panelTablero, mensual:panelMensual, hoy:panelHoy, historial:panelHistorial, alertas:panelAlertas, coberturas:panelCoberturas, retro:panelRetro, usuarios:panelUsuarios, ajustes:panelAjustes})[tabPanel]()
+  ({tablero:panelTablero, entregas:panelEntregas, mensual:panelMensual, hoy:panelHoy, historial:panelHistorial, alertas:panelAlertas, coberturas:panelCoberturas, retro:panelRetro, usuarios:panelUsuarios, ajustes:panelAjustes})[tabPanel]()
     .catch(e => { $('#pc').innerHTML = `<div class="aviso mal">${esc(e.message)}</div>`; });
 }
 
@@ -2262,7 +2497,7 @@ async function panelAlertas(){
   let grupo = 'rev'; try{ grupo = sessionStorage.getItem('coe_alertas_grupo') || 'rev'; }catch{}
   if(grupo === 'rev') return panelRevision();
   const a = await rpc('con_admin_alertas', {p_limite:200});
-  const nom = {prueba:'Mensaje de prueba', diferencia:'Diferencia en cierre', fondo_apertura:'Fondo no coincide', turno_sin_cerrar:'Turno sin cerrar', turno_sin_registro:'Turno sin registro', ingreso_por_confirmar:'Ingreso por confirmar', ingreso_rechazado:'Ingreso no reconocido', pago_anulado:'Pago anulado', cierre_automatico:'Cierre automático', cierre_pendiente:'Cerrado por supervisión', captura_manual:'Captura a mano por validar', captura_rechazada:'Comprobante no aprobado', fecha_distinta:'Comprobante a destiempo', cierre_tardio:'Corte completado tarde', cierre_dia_tardio:'Cierre del día tardío', aclaracion:'Aclaración de cajera', aclaracion_faltante:'Aclaración de faltante (Contabilidad)', corte_unico:'Corte único · autorizar', turno_en_pausa:'Turno en pausa (corte único)'};
+  const nom = {prueba:'Mensaje de prueba', diferencia:'Diferencia en cierre', fondo_apertura:'Fondo no coincide', turno_sin_cerrar:'Turno sin cerrar', turno_sin_registro:'Turno sin registro', ingreso_por_confirmar:'Ingreso por confirmar', ingreso_rechazado:'Ingreso no reconocido', pago_anulado:'Pago anulado', cierre_automatico:'Cierre automático', cierre_pendiente:'Cerrado por supervisión', captura_manual:'Captura a mano por validar', captura_rechazada:'Comprobante no aprobado', fecha_distinta:'Comprobante a destiempo', cierre_tardio:'Corte completado tarde', cierre_dia_tardio:'Cierre del día tardío', aclaracion:'Aclaración de cajera', aclaracion_faltante:'Aclaración de faltante (Contabilidad)', corte_unico:'Corte único · autorizar', turno_en_pausa:'Turno en pausa (corte único)', cierre_manual:'Cierre manual · efectivo por entregar', manual_limite:'Cierre manual · pide permiso', entrega_recibida:'Entrega de efectivo recibida', entrega_depositada:'Cierre manual depositado'};
   const pri = a.filter(x => ALERTA_PRIORITARIA.has(x.tipo)), sec = a.filter(x => !ALERTA_PRIORITARIA.has(x.tipo));
   const lista = xs => xs.map(x => `<div class="item" ${x.turno_id?`data-det="${x.turno_id}"`:''}>
       <div class="t"><b><span class="chip ${ALERTA_PRIORITARIA.has(x.tipo)?'faltante':'revisar'}">${ALERTA_PRIORITARIA.has(x.tipo)?'Prioritaria':'Operación'}</span> ${nom[x.tipo]||esc(x.tipo)}</b><span>${esc(x.mensaje)}</span></div>
@@ -2333,7 +2568,7 @@ async function panelRevision(){
 }
 
 // Prioritarias: que no haya cierre, cortes descuadrados y cierres del día atrasados. Lo demás es operación diaria.
-const ALERTA_PRIORITARIA = new Set(['diferencia','aclaracion','fondo_apertura','turno_sin_cerrar','turno_sin_registro','cierre_automatico','cierre_pendiente','cierre_dia_tardio','ingreso_rechazado']);
+const ALERTA_PRIORITARIA = new Set(['diferencia','aclaracion','fondo_apertura','turno_sin_cerrar','turno_sin_registro','cierre_automatico','cierre_pendiente','cierre_dia_tardio','ingreso_rechazado','cierre_manual','manual_limite']);
 
 async function panelCoberturas(){
   const [cat, us, cbs] = await Promise.all([rpc('con_admin_catalogo'), rpc('con_admin_usuarios'), rpc('con_admin_coberturas')]);

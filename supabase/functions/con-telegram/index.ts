@@ -53,11 +53,13 @@ Deno.serve(async (req: Request) => {
 
   const texto = String(body.texto || '').slice(0, 3900);
   if (!texto) return json({ ok: false, error: 'Falta texto' }, 400);
+  const boton = body.boton?.url && /^https:\/\//.test(body.boton.url) ? body.boton : null;
   const res: Record<string, unknown> = {};
   for (const chat of chats) {
     const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: chat, text: texto, disable_web_page_preview: true, ...(body.html ? { parse_mode: 'HTML' } : {}) }) });
+      body: JSON.stringify({ chat_id: chat, text: texto, disable_web_page_preview: true, ...(body.html ? { parse_mode: 'HTML' } : {}),
+        ...(boton ? { reply_markup: { inline_keyboard: [[{ text: boton.texto || 'Abrir en Caja COE', url: boton.url }]] } } : {}) }) });
     const j = await r.json().catch(() => ({}));
     res[chat] = j.ok ? 'ok' : (j.description || r.status);
   }
