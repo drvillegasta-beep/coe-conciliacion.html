@@ -289,7 +289,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 </script>
 <script>
 // ===================== Configuración =====================
-const VERSION = 'v3.18.1 · 21 dic 2026';
+const VERSION = 'v3.18.2 · 22 dic 2026';
 const SUPABASE_URL  = 'https://ckjkdenwqicdjvodflba.supabase.co';
 const SUPABASE_ANON = 'sb_publishable_6kfSTYsmi2KxAeX0AMwymQ_dWPTAxYz';
 const BUCKET = 'con-evidencias';
@@ -346,19 +346,19 @@ function acciones(html){ return `<div class="acciones"><div class="in">${html}</
 
 // ===================== Inactividad =====================
 let inact;
-// Dirección (rol admin): la sesión no se cierra por inactividad; solo se pausa y se cierra a las 18:30.
-const CIERRE_DIRECCION = [18,30];
+// Solo el Director: la sesión no se cierra por inactividad; queda en pausa y se cierra a las 18:00.
+const CIERRE_DIRECCION = [18,0];
 function msHastaCierreDireccion(){
   const a = new Date(), c = new Date(a); c.setHours(CIERRE_DIRECCION[0], CIERRE_DIRECCION[1], 0, 0);
   return c - a;
 }
-function esDireccion(){ return S.estado?.usuario?.rol === 'admin'; }
+function esDireccion(){ return S.estado?.usuario?.usuario === 'director'; }
 function reiniciarInactividad(){
   clearTimeout(inact);
   if(!S.token) return;
   if(esDireccion()){
     const ms = msHastaCierreDireccion();
-    if(ms > 0){ inact = setTimeout(()=>{ salir(); toast('Se cerró la sesión: son las 6:30 pm.'); }, ms); return; }
+    if(ms > 0){ inact = setTimeout(()=>{ salir(); toast('Se cerró la sesión: son las 6:00 pm.'); }, ms); return; }
   }
   inact = setTimeout(()=>{ salir(true); toast('Se cerró la sesión por inactividad.'); }, MINUTOS_INACTIVIDAD*60000);
 }
@@ -625,8 +625,8 @@ async function cargar(){
   catch(e){ if(S.token) toast(e.message,true); return; }
   $('#cab').hidden = false;
   const rol = S.estado.usuario.rol;
-  // Dirección: la sesión sigue aunque se cierre la app, hasta las 18:30
-  try{ if(rol==='admin' && msHastaCierreDireccion() > 0) localStorage.setItem('con_token_dir', S.token); else localStorage.removeItem('con_token_dir'); }catch{}
+  // Director: la sesión sigue aunque se cierre la app, hasta las 18:00
+  try{ if(esDireccion() && msHastaCierreDireccion() > 0) localStorage.setItem('con_token_dir', S.token); else localStorage.removeItem('con_token_dir'); }catch{}
   reiniciarInactividad();
   const sup = ['admin','supervisor','contabilidad'].includes(rol);
   $('#btnPanel').hidden = !['admin','supervisor','contabilidad'].includes(rol);
