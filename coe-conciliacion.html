@@ -289,7 +289,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 </script>
 <script>
 // ===================== Configuración =====================
-const VERSION = 'v3.18.2 · 22 dic 2026';
+const VERSION = 'v3.18.3 · 25 dic 2026';
 const SUPABASE_URL  = 'https://ckjkdenwqicdjvodflba.supabase.co';
 const SUPABASE_ANON = 'sb_publishable_6kfSTYsmi2KxAeX0AMwymQ_dWPTAxYz';
 const BUCKET = 'con-evidencias';
@@ -346,10 +346,12 @@ function acciones(html){ return `<div class="acciones"><div class="in">${html}</
 
 // ===================== Inactividad =====================
 let inact;
-// Solo el Director: la sesión no se cierra por inactividad; queda en pausa y se cierra a las 18:00.
+// Solo el Director: la sesión no se cierra por inactividad; queda en pausa y se cierra a las 18:00
+// (si entra después de las 18:00, sigue en pausa hasta las 18:00 del día siguiente).
 const CIERRE_DIRECCION = [18,0];
 function msHastaCierreDireccion(){
   const a = new Date(), c = new Date(a); c.setHours(CIERRE_DIRECCION[0], CIERRE_DIRECCION[1], 0, 0);
+  if(c - a <= 15*60000) c.setDate(c.getDate() + 1);
   return c - a;
 }
 function esDireccion(){ return S.estado?.usuario?.usuario === 'director'; }
