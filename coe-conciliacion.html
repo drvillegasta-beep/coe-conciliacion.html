@@ -302,7 +302,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 </script>
 <script>
 // ===================== Configuración =====================
-const VERSION = 'v3.19 · 25 dic 2026';
+const VERSION = 'v3.20 · 26 dic 2026';
 const SUPABASE_URL  = 'https://ckjkdenwqicdjvodflba.supabase.co';
 const SUPABASE_ANON = 'sb_publishable_6kfSTYsmi2KxAeX0AMwymQ_dWPTAxYz';
 const BUCKET = 'con-evidencias';
@@ -836,6 +836,7 @@ function vistaInicio(){
         <div class="info"><div class="nombre">${esc(c.nombre)} ${c.acceso==='cobertura'?'<span class="etq">Cobertura</span>':''}</div>
           <div class="estado">${est}</div></div>${boton}</div>`;
     }).join('') : `<div class="vacio-msg">No tienes cajas asignadas. Pide al administrador que te asigne una sucursal o una cobertura.</div>`}
+    <div id="cubrir"></div>
     ${dia.map(d => `<div class="caja" style="border-style:${d.estado&&d.estado!=='abierto'?'solid':'dashed'}">
         <div class="ic ${d.estado&&d.estado!=='abierto'?'okc':''}">${ICO.dep}</div>
         <div class="info"><div class="nombre">Cierre del día</div><div class="estado">${d.estado==='cuadrado'?'Firmado · coincide':d.estado==='diferencia'?'Firmado con diferencia':'Al terminar el último turno, sube el corte final del depositador'}</div></div>
@@ -846,7 +847,28 @@ function vistaInicio(){
   app.querySelectorAll('[data-abrir]').forEach(b => b.onclick = () => vistaAbrir(cajas.find(c=>c.id===b.dataset.abrir)));
   app.querySelectorAll('[data-seguir]').forEach(b => b.onclick = () => vistaTurno(b.dataset.seguir));
   app.querySelectorAll('[data-dia]').forEach(b => b.onclick = () => vistaDia(b.dataset.dia));
-  pintarMiTablero(); pintarMisEntregas(); pintarCalendario(); pintarConsejos();
+  pintarMiTablero(); pintarMisEntregas(); pintarCalendario(); pintarConsejos(); pintarCubrir();
+}
+async function pintarCubrir(){
+  const cont = $('#cubrir'); if(!cont) return;
+  let cs = []; try{ cs = await rpc('con_cajas_cubrir'); }catch{ return; }
+  if(!cs.length){ cont.innerHTML = ''; return; }
+  cont.innerHTML = `<button class="btn sec full" id="cubrirBtn" style="margin-top:8px">Cubrir otra caja hoy</button>`;
+  $('#cubrirBtn').onclick = () => {
+    const m = modal(`<h3>Cubrir otra caja hoy</h3>
+      <p class="sub">Solo por hoy. Se le avisa al Director, a la Dra. y a Contabilidad.</p>
+      <label for="cbC">Caja</label><select id="cbC">${cs.map(c => `<option value="${c.id}">${esc(c.nombre)} · ${esc(c.sucursal)}</option>`).join('')}</select>
+      <label for="cbM">Motivo</label><input id="cbM" type="text" placeholder="Ej. Carla salió a comer">
+      <div class="fila" style="margin-top:16px"><button class="btn sec" id="cbNo">Cancelar</button><button class="btn" id="cbSi">Firmar con mi PIN</button></div>`);
+    m.querySelector('#cbNo').onclick = () => m.remove();
+    m.querySelector('#cbSi').onclick = () => ocupado(m.querySelector('#cbSi'), async () => {
+      const mot = m.querySelector('#cbM').value.trim(); if(!mot) throw new Error('Escribe el motivo.');
+      const pin = await pedirPin('Cubrir caja', 'Quedas como responsable de esa caja mientras la tengas abierta.'); if(!pin) return;
+      const r = await rpc('con_tomar_cobertura', {p_caja:m.querySelector('#cbC').value, p_motivo:mot, p_pin:pin});
+      if(!r.ok) throw new Error(r.error || 'No se pudo.');
+      m.remove(); toast('Listo: ya puedes abrir esa caja hoy.'); cargar();
+    });
+  };
 }
 let mesCal = null;
 function estadoCal(t){
@@ -2598,7 +2620,7 @@ async function panelAlertas(){
   let grupo = 'rev'; try{ grupo = sessionStorage.getItem('coe_alertas_grupo') || 'rev'; }catch{}
   if(grupo === 'rev') return panelRevision();
   const a = await rpc('con_admin_alertas', {p_limite:200});
-  const nom = {prueba:'Mensaje de prueba', diferencia:'Diferencia en cierre', fondo_apertura:'Fondo no coincide', turno_sin_cerrar:'Turno sin cerrar', turno_sin_registro:'Turno sin registro', ingreso_por_confirmar:'Ingreso por confirmar', ingreso_rechazado:'Ingreso no reconocido', pago_anulado:'Pago anulado', cierre_automatico:'Cierre automático', cierre_pendiente:'Cerrado por supervisión', captura_manual:'Captura a mano por validar', captura_rechazada:'Comprobante no aprobado', fecha_distinta:'Comprobante a destiempo', cierre_tardio:'Corte completado tarde', cierre_dia_tardio:'Cierre del día tardío', aclaracion:'Aclaración de cajera', aclaracion_faltante:'Aclaración de faltante (Contabilidad)', corte_unico:'Corte único · autorizar', turno_en_pausa:'Turno en pausa (corte único)', cierre_manual:'Cierre manual · efectivo por entregar', manual_limite:'Cierre manual · pide permiso', entrega_recibida:'Entrega de efectivo recibida', entrega_depositada:'Cierre manual depositado'};
+  const nom = {prueba:'Mensaje de prueba', diferencia:'Diferencia en cierre', fondo_apertura:'Fondo no coincide', turno_sin_cerrar:'Turno sin cerrar', turno_sin_registro:'Turno sin registro', ingreso_por_confirmar:'Ingreso por confirmar', ingreso_rechazado:'Ingreso no reconocido', pago_anulado:'Pago anulado', cierre_automatico:'Cierre automático', cierre_pendiente:'Cerrado por supervisión', captura_manual:'Captura a mano por validar', captura_rechazada:'Comprobante no aprobado', fecha_distinta:'Comprobante a destiempo', cierre_tardio:'Corte completado tarde', cierre_dia_tardio:'Cierre del día tardío', aclaracion:'Aclaración de cajera', aclaracion_faltante:'Aclaración de faltante (Contabilidad)', corte_unico:'Corte único · autorizar', turno_en_pausa:'Turno en pausa (corte único)', cierre_manual:'Cierre manual · efectivo por entregar', manual_limite:'Cierre manual · pide permiso', entrega_recibida:'Entrega de efectivo recibida', entrega_depositada:'Cierre manual depositado', cobertura_tomada:'Cobertura de otra caja', recordatorio_firma:'Le recuerdan una firma'};
   const pri = a.filter(x => ALERTA_PRIORITARIA.has(x.tipo)), sec = a.filter(x => !ALERTA_PRIORITARIA.has(x.tipo));
   const lista = xs => xs.map(x => `<div class="item" ${x.turno_id?`data-det="${x.turno_id}"`:''}>
       <div class="t"><b><span class="chip ${ALERTA_PRIORITARIA.has(x.tipo)?'faltante':'revisar'}">${ALERTA_PRIORITARIA.has(x.tipo)?'Prioritaria':'Operación'}</span> ${nom[x.tipo]||esc(x.tipo)}</b><span>${esc(x.mensaje)}</span></div>
@@ -2712,6 +2734,9 @@ function formUsuario(u, cat){
     <label for="ut">WhatsApp (10 dígitos)</label><input id="ut" type="tel" value="${esc(u.telefono)}">
     <label for="ur">Rol</label><select id="ur">${['cajero','supervisor','contabilidad','admin'].map(r=>`<option value="${r}" ${u.rol===r?'selected':''}>${{cajero:'Cajero',supervisor:'Supervisor',contabilidad:'Contabilidad (solo consulta)',admin:'Administrador'}[r]}</option>`).join('')}</select>
     <label>Sucursales</label>${cat.sucursales.map(s=>`<label class="check" style="margin-top:6px"><input type="checkbox" data-s="${s.id}" ${u.sucursales.includes(s.id)?'checked':''}> ${esc(s.nombre)}</label>`).join('')}
+    <div id="ucajas"><label>Sus cajas (solo para cajeras)</label>
+      ${cat.sucursales.flatMap(s => (s.cajas||[]).filter(c => c.activa && c.nombre!=='Contabilidad').map(c => `<label class="check" style="margin-top:6px"><input type="checkbox" data-c="${c.id}" ${(u.cajas||[]).includes(c.id)?'checked':''}> ${esc(c.nombre)} <span class="sub">· ${esc(s.nombre)}</span></label>`)).join('')}
+      <p class="sub" style="font-size:14px;margin:4px 0 0">Solo verá estas cajas. Para cubrir otra, ella misma la toma ese día con motivo y PIN, y se les avisa. Sin ninguna marcada, ve todas las cajas de su sucursal.</p></div>
     <label for="up">${nuevo?'Contraseña temporal':'Nueva contraseña temporal (opcional)'}</label><input id="up" type="text" autocomplete="off">
     <label for="ui">${nuevo?'PIN temporal':'Nuevo PIN temporal (opcional)'}</label><input id="ui" type="text" inputmode="numeric" maxlength="6" autocomplete="off">
     ${nuevo?'':`<label class="check"><input type="checkbox" id="ua" ${u.activo?'checked':''}> Activo</label>`}
@@ -2724,7 +2749,8 @@ function formUsuario(u, cat){
     const d = { id:u.id||'', nombre:m.querySelector('#un').value, usuario:m.querySelector('#uu').value, telefono:m.querySelector('#ut').value,
       rol:m.querySelector('#ur').value, password:m.querySelector('#up').value, pin:m.querySelector('#ui').value,
       activo: nuevo ? true : m.querySelector('#ua').checked,
-      sucursales:[...m.querySelectorAll('[data-s]:checked')].map(x=>x.dataset.s) };
+      sucursales:[...m.querySelectorAll('[data-s]:checked')].map(x=>x.dataset.s),
+      cajas:[...m.querySelectorAll('[data-c]:checked')].map(x=>x.dataset.c) };
     await rpc('con_admin_guardar_usuario', {p_d:d});
     toast('Usuario guardado.'); m.remove(); vistaPanel('usuarios');
   });

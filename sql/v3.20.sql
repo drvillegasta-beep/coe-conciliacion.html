@@ -1,0 +1,4 @@
+-- v3.20 · Cada cajera con su caja (con_usuario_caja), cobertura del día sin autorización obligatoria, un turno abierto por persona.
+-- Aplicado con execute_sql el 26/12/2026: tabla con_usuario_caja (Rosalva→Farmacia, Carla→Clínica y óptica, Elena→COEMORELIA),
+-- parches a _con_acceso_caja, con_abrir_turno, con_admin_usuarios, con_admin_guardar_usuario; nuevas con_cajas_cubrir y con_tomar_cobertura;
+-- usuario 'auxiliar' renombrado a CARLA MARÍN; push_tipos + cobertura_tomada.
