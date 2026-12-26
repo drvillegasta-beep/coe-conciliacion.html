@@ -273,6 +273,19 @@ table.desglose td:last-child{text-align:right;font-variant-numeric:tabular-nums}
   .grafica,.kbox,.bloque{break-inside:avoid;box-shadow:none}
   @page{size:letter;margin:12mm}
 }
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:8px}
+.cdn{font-size:12px;color:var(--muted);text-align:center;font-weight:600}
+.cd{min-height:58px;background:var(--card,#fff);border:1px solid var(--line);border-radius:8px;padding:3px;display:flex;flex-wrap:wrap;gap:3px;align-content:flex-start}
+.cd>span{width:100%;font-size:12px;color:var(--muted)}
+.cd.hoy{outline:2px solid var(--ink)}
+.ct{min-width:22px;height:22px;border:0;border-radius:5px;font:700 11px/22px inherit;color:#fff;padding:0 3px;cursor:pointer}
+.ct.ok{background:var(--ok)}.ct.mal{background:var(--bad)}.ct.espera{background:#C98A1B}.ct.manual{background:#7B3FA0}.ct.abierto{background:var(--iris)}
+.calnav{display:flex;align-items:center;gap:8px}
+.tfila.espera{border-left:4px solid #C98A1B}
+.consejo{padding:10px 0;border-top:1px solid var(--line)}.consejo:first-child{border-top:0}
+.consejo b{display:block}.consejo span{display:block;font-size:15px}.consejo small{color:var(--muted)}
+#bandaVC{position:sticky;top:0;z-index:60;background:#7B3FA0;color:#fff;padding:10px 14px;display:flex;gap:10px;align-items:center;justify-content:space-between;font-size:15px}
+#bandaVC .btn{background:#fff;color:#7B3FA0}
 </style>
 </head>
 <body>
@@ -289,7 +302,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 </script>
 <script>
 // ===================== Configuración =====================
-const VERSION = 'v3.18.3 · 25 dic 2026';
+const VERSION = 'v3.19 · 25 dic 2026';
 const SUPABASE_URL  = 'https://ckjkdenwqicdjvodflba.supabase.co';
 const SUPABASE_ANON = 'sb_publishable_6kfSTYsmi2KxAeX0AMwymQ_dWPTAxYz';
 const BUCKET = 'con-evidencias';
@@ -325,7 +338,32 @@ function toast(msg, mal=false){
 let sb;
 const S = { token: sessionStorage.getItem('con_token') || (()=>{ try{ return localStorage.getItem('con_token_dir'); }catch{ return null; } })(), estado:null };
 
+// Vista "Ver como" (solo lectura): la Dirección ve la pantalla de una cajera con sus datos, sin poder cambiar nada
+const VC_LECTURA = {con_estado:'estado', con_mi_tablero:'mi', con_mis_pendientes:'pend', con_mis_entregas:'entregas', con_mis_sugerencias:'sugerencias'};
 async function rpc(fn, args={}){
+  if(S.verComo){
+    if(VC_LECTURA[fn]) return S.verComo.d[VC_LECTURA[fn]];
+    if(fn==='con_mi_calendario'){
+      if(!args.p_mes || args.p_mes===S.verComo.d.calendario.desde) return S.verComo.d.calendario;
+      const d = await rpcReal('con_ver_como', {p_usuario:S.verComo.id, p_mes:args.p_mes}); S.verComo.d.calendario = d.calendario; return d.calendario;
+    }
+    throw new Error('Vista de solo lectura: aquí solo ve lo que ve ' + cap(String(S.verComo.d.usuario.nombre).split(' ')[0]) + '. No se puede cambiar nada.');
+  }
+  return rpcReal(fn, args);
+}
+async function verComo(id, mes){
+  const d = await rpcReal('con_ver_como', {p_usuario:id, p_mes:mes||null});
+  if(!S.verComo) S.estadoReal = S.estado;
+  S.verComo = {id, d}; S.estado = d.estado;
+  $('#bandaVC')?.remove();
+  const b = document.createElement('div'); b.id = 'bandaVC';
+  b.innerHTML = `<span>👁 Viendo como <b>${esc(d.usuario.nombre)}</b> · solo lectura</span><button class="btn chico" id="vcSalir">Salir de la vista</button>`;
+  app.parentNode.insertBefore(b, app);
+  b.querySelector('#vcSalir').onclick = () => { salirVerComo(); vistaPanel('usuarios'); };
+  vistaInicio(); window.scrollTo(0,0);
+}
+function salirVerComo(){ if(!S.verComo) return; S.verComo = null; S.estado = S.estadoReal; $('#bandaVC')?.remove(); }
+async function rpcReal(fn, args={}){
   const {data, error} = await sb.rpc(fn, {p_token:S.token, ...args});
   if(error){
     const m = error.message || 'Error de conexión.';
@@ -445,6 +483,7 @@ async function comprimir(file){
   }catch{ return file; }
 }
 async function subirArchivo(turnoId, tipo, file){
+  if(S.verComo) throw new Error('Vista de solo lectura.');
   const f = await comprimir(file);
   const ext = (f.name.split('.').pop()||'bin').toLowerCase().replace(/[^a-z0-9]/g,'');
   const path = `${turnoId}/${tipo}-${Date.now()}-${Math.random().toString(36).slice(2,7)}.${ext}`;
@@ -623,6 +662,7 @@ async function salir(silencioso){
 }
 
 async function cargar(){
+  salirVerComo();
   try{ S.estado = await rpc('con_estado'); }
   catch(e){ if(S.token) toast(e.message,true); return; }
   $('#cab').hidden = false;
@@ -688,6 +728,7 @@ async function hashArchivo(file){
 }
 // Sube uno o varios archivos. destino: {turno} o {dia: sucursalId}
 async function subirComprobantes(files, destino){
+  if(S.verComo) throw new Error('Vista de solo lectura.');
   for(const f of files){
     const hash = await hashArchivo(f);
     const carpeta = destino.turno || ('dia-' + destino.dia + '-' + (destino.fecha || hoyISO()));
@@ -799,11 +840,65 @@ function vistaInicio(){
         <div class="ic ${d.estado&&d.estado!=='abierto'?'okc':''}">${ICO.dep}</div>
         <div class="info"><div class="nombre">Cierre del día</div><div class="estado">${d.estado==='cuadrado'?'Firmado · coincide':d.estado==='diferencia'?'Firmado con diferencia':'Al terminar el último turno, sube el corte final del depositador'}</div></div>
         ${d.estado&&d.estado!=='abierto' ? '<span class="chip cuadrado">Listo</span>' : `<button class="btn chico sec" data-dia="${d.sucursal_id}">Hacer</button>`}</div>`).join('')}
-    <div id="miTablero"></div>`;
+    <div id="miTablero"></div>
+    <div id="miCalendario"></div>
+    <div id="misConsejos"></div>`;
   app.querySelectorAll('[data-abrir]').forEach(b => b.onclick = () => vistaAbrir(cajas.find(c=>c.id===b.dataset.abrir)));
   app.querySelectorAll('[data-seguir]').forEach(b => b.onclick = () => vistaTurno(b.dataset.seguir));
   app.querySelectorAll('[data-dia]').forEach(b => b.onclick = () => vistaDia(b.dataset.dia));
-  pintarMiTablero(); pintarMisEntregas();
+  pintarMiTablero(); pintarMisEntregas(); pintarCalendario(); pintarConsejos();
+}
+let mesCal = null;
+function estadoCal(t){
+  const espera = [];
+  if(t.aclarado && !t.revisado && ['faltante','sobrante','revisar','sin_cierre'].includes(t.estado)) espera.push('tu aclaración espera revisión del Dr.');
+  if(t.por_firmar > 0) espera.push(`${t.por_firmar} comprobante(s) esperan firma del Dr.`);
+  if(t.cu_pend) espera.push('el corte único espera autorización del Dr.');
+  if(t.manual==='por_entregar') return {c:'manual', txt:'Efectivo por entregar al Director o a la Dra.', espera};
+  if(t.estado==='sin_cierre' && !t.aclarado) return {c:'mal', txt:'Sin cierre: falta tu motivo', espera, accion:'motivo'};
+  if(['faltante','sobrante','revisar'].includes(t.estado) && !t.aclarado && !t.revisado)
+    return {c:'mal', txt:`${ESTADOS[t.estado]}${t.dif_total?' '+money(Math.abs(t.dif_total)):''}: falta tu aclaración`, espera, accion:'aclarar'};
+  if(espera.length) return {c:'espera', txt:'Espera al Dr.: ' + espera.join(' · '), espera};
+  if(['abierto','pausa'].includes(t.estado)) return {c:'abierto', txt:t.estado==='pausa'?'En pausa':'Abierto', espera};
+  return {c:'ok', txt:t.estado==='agrupado'?'Corte único':t.estado==='cuadrado'?'Cuadró':'Resuelto', espera};
+}
+async function pintarCalendario(mes){
+  const cont = $('#miCalendario'); if(!cont) return;
+  if(mes !== undefined) mesCal = mes;
+  let d; try{ d = await rpc('con_mi_calendario', {p_mes:mesCal}); }catch(e){ cont.innerHTML = ''; return; }
+  const ts = (d.turnos||[]).map(t => ({...t, e:estadoCal(t)}));
+  const ini = fechaLocal(d.desde), fin = fechaLocal(d.hasta), hueco = (ini.getDay()+6)%7;
+  const dias = [...Array(fin.getDate())].map((_,i) => sumarDias(d.desde, i));
+  const mover = n => { const x = new Date(ini.getFullYear(), ini.getMonth()+n, 1); return `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}-01`; };
+  const mios = ts.filter(t => t.e.c==='mal' || t.e.c==='manual'), dr = ts.filter(t => t.e.espera.length);
+  const hace20h = t => t.recordado && (Date.now() - new Date(t.recordado)) < 20*3600000;
+  cont.innerHTML = `
+    <div class="tb-tit"><h2>Mi calendario</h2>
+      <div class="calnav"><button class="btn chico sec" id="calAnt" aria-label="Mes anterior">‹</button><b>${MESES_N[ini.getMonth()]} ${ini.getFullYear()}</b><button class="btn chico sec" id="calSig" aria-label="Mes siguiente" ${d.desde.slice(0,7)>=String(d.hoy).slice(0,7)?'disabled':''}>›</button></div></div>
+    <div class="leyenda"><span><i style="background:var(--ok)"></i>Cuadró o resuelto</span><span><i style="background:var(--bad)"></i>Te falta aclarar</span>
+      <span><i style="background:#C98A1B"></i>Espera firma del Dr.</span><span><i style="background:#7B3FA0"></i>Efectivo por entregar</span><span>M · C · V = matutino, comida, vespertino</span></div>
+    <div class="cal">${['L','M','M','J','V','S','D'].map(x=>`<div class="cdn">${x}</div>`).join('')}${'<div></div>'.repeat(hueco)}
+      ${dias.map(f => { const xs = ts.filter(t => t.fecha===f);
+        return `<div class="cd ${f===d.hoy?'hoy':''}"><span>${fechaLocal(f).getDate()}</span>${xs.map(t => `<button class="ct ${t.e.c}" data-ct="${t.id}" title="${esc(t.caja)} · ${NOMBRE_TURNO[t.turno]} · ${esc(t.e.txt)}">${({matutino:'M',comida:'C',vespertino:'V'})[t.turno]||'·'}</button>`).join('')}</div>`; }).join('')}</div>
+    ${mios.length ? `<p class="sub" style="margin:10px 0 0"><b style="color:var(--bad)">${mios.length} por aclarar o entregar</b> este mes: toca el cuadro rojo o morado.</p>` : ''}
+    ${dr.length ? `<div class="bloque" style="margin-top:12px;padding:6px 14px"><h3 style="margin:8px 0">Esperando firma del Dr. (${dr.length})</h3>
+      ${dr.map(t => `<div class="tfila espera"><div class="tx"><b>${esc(t.caja)} · ${NOMBRE_TURNO[t.turno]} ${fechaCorta(t.fecha).slice(0,5)}</b><span>${esc(t.e.espera.join(' · '))}</span></div>
+        <button class="btn chico" data-rec="${t.id}" ${hace20h(t)?'disabled':''}>${hace20h(t)?'Recordado hoy':'Recordar al Dr.'}</button></div>`).join('')}</div>` : ''}`;
+  $('#calAnt').onclick = () => pintarCalendario(mover(-1));
+  $('#calSig').onclick = () => pintarCalendario(mover(1));
+  cont.querySelectorAll('[data-ct]').forEach(b => b.onclick = () => { const t = ts.find(x => x.id===b.dataset.ct);
+    if(t.e.accion==='motivo') return vistaAclarar(t.id, () => cargar());
+    if(t.e.accion==='aclarar') return aclararFaltante(t);
+    toast(`${t.caja} · ${NOMBRE_TURNO[t.turno]} ${fechaCorta(t.fecha)}: ${t.e.txt}.`); });
+  cont.querySelectorAll('[data-rec]').forEach(b => b.onclick = () => ocupado(b, async () => {
+    await rpc('con_recordar_firma', {p_turno:b.dataset.rec}); toast('Listo: se le recordó al Dr.'); pintarCalendario(); }));
+}
+async function pintarConsejos(){
+  const cont = $('#misConsejos'); if(!cont) return;
+  let d; try{ d = await rpc('con_mis_sugerencias'); }catch{ cont.innerHTML = ''; return; }
+  const cs = (d.consejos||[]).slice(0,3); if(!cs.length){ cont.innerHTML = ''; return; }
+  cont.innerHTML = `<div class="tb-tit"><h2>Consejos para ti</h2><span class="sub">según tus últimas 4 semanas</span></div>
+    <div class="bloque" style="padding:4px 14px">${cs.map(c => `<div class="consejo"><b>${esc(c.t)}</b><span>${esc(c.x)}</span><small>${esc(c.d)}</small></div>`).join('')}</div>`;
 }
 async function pintarMisEntregas(){
   const cont = $('#misEntregas'); if(!cont) return;
@@ -2295,6 +2390,7 @@ async function vistaDia(suc, fecha){
 // ===================== Panel =====================
 let tabPanel = null;
 function vistaPanel(tab){
+  salirVerComo();
   clearTimeout(sondeo);
   const rolP = S.estado.usuario.rol, esAdmin = rolP==='admin', dir = ['admin','contabilidad'].includes(rolP);
   tabPanel = tab || tabPanel || (dir ? 'tablero' : 'hoy');
@@ -2601,8 +2697,10 @@ async function panelUsuarios(){
   $('#pc').innerHTML = `<button class="btn full" id="nu">Agregar usuario</button>
     <div class="bloque lista">${us.map(u => `<div class="item" data-u="${u.id}"><div class="t"><b>${esc(u.nombre)}${u.activo?'':' (inactivo)'}</b>
       <span>${esc(u.usuario)}, ${rolN[u.rol]}${u.bloqueado?', PIN bloqueado':''}${u.debe_cambiar?', aún no crea su contraseña':''}</span></div>
-      <div class="v" style="font-weight:400">Editar</div></div>`).join('')}</div>`;
+      ${u.rol==='cajero' && u.activo ? `<button class="btn chico sec" data-vc="${u.id}" style="margin-right:8px">Ver como</button>` : ''}<div class="v" style="font-weight:400">Editar</div></div>`).join('')}</div>
+    <p class="sub">“Ver como” muestra la pantalla de inicio de la cajera tal como ella la ve, con sus datos, en solo lectura.</p>`;
   $('#nu').onclick = () => formUsuario(null, cat);
+  $('#pc').querySelectorAll('[data-vc]').forEach(b => b.onclick = e => { e.stopPropagation(); ocupado(b, () => verComo(b.dataset.vc)); });
   $('#pc').querySelectorAll('[data-u]').forEach(x => x.onclick = () => formUsuario(us.find(u=>u.id===x.dataset.u), cat));
 }
 
